@@ -49,3 +49,47 @@ main{padding:36px 42px;max-width:1600px;width:100%;margin:auto}.page{display:non
 
 /* Compact build version pinned to the lower-right corner */
 .app-version-badge{position:fixed;right:14px;bottom:10px;z-index:10000;padding:6px 10px;border:1px solid #704326;border-radius:4px;background:rgba(13,10,12,.94);color:#ff9a50;font:700 10px 'Barlow Condensed',sans-serif;letter-spacing:1.2px;box-shadow:0 0 14px #ff76251c;pointer-events:none;backdrop-filter:blur(8px)}
+
+
+/* RECKLESS LAUNCHER REFRESH · 0.0.1527 */
+:root{--orange:#ff7a24;--line:#3a261e}
+body{background:radial-gradient(ellipse at 68% -12%,#3a1a0d 0%,#151014 34%,#08080b 76%);background-attachment:fixed}
+.topbar{backdrop-filter:blur(16px);background:rgba(9,8,10,.88);border-bottom-color:#57301e}
+.shell{grid-template-columns:238px minmax(0,1fr)}
+.sidebar{background:linear-gradient(180deg,rgba(13,10,12,.98),rgba(8,8,10,.98));padding:22px 13px;position:relative}
+.sidebar:after{content:"";position:absolute;top:0;right:0;width:1px;height:100%;background:linear-gradient(180deg,#ff7a2455,transparent 55%,#ff7a241c)}
+.nav{min-height:42px;border-radius:6px;transition:background .18s,border-color .18s,transform .18s}
+.nav:hover{transform:translateX(2px)}
+.nav.active{background:linear-gradient(90deg,#ff7a2422,#ff7a2405);border-color:#75401f}
+main{max-width:1740px;padding:34px clamp(22px,3vw,54px) 55px}
+.launcher-hero{position:relative;isolation:isolate;overflow:hidden;min-height:260px;padding:34px 38px;border:1px solid #63351f;border-radius:14px;background:linear-gradient(105deg,rgba(22,14,14,.98) 0%,rgba(16,12,16,.96) 58%,rgba(40,18,11,.8) 100%);box-shadow:0 18px 55px #0008,inset 0 1px #ffffff12;margin-bottom:24px;display:flex;align-items:center}
+.launcher-hero:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 78% 45%,#ff6a241f,transparent 42%),linear-gradient(115deg,transparent 55%,#ff6a2408)}
+.launcher-copy{position:relative;z-index:2;max-width:650px}
+.launcher-copy h1{font-size:clamp(42px,5vw,68px);line-height:.88;letter-spacing:1.2px}
+.launcher-copy h1 span{color:#f7e9e1}
+.launcher-copy .sub{max-width:480px;line-height:1.7;margin:17px 0 20px;font-size:13px}
+.launcher-actions{display:flex;gap:10px;flex-wrap:wrap}
+.launcher-art{position:absolute;right:4%;top:50%;transform:translateY(-50%);width:min(31%,320px);aspect-ratio:1;border-radius:50%;overflow:hidden;opacity:.82;filter:drop-shadow(0 0 28px #ff6a2438);mask-image:radial-gradient(circle,#000 48%,transparent 73%)}
+.launcher-art img{width:100%;height:100%;object-fit:cover}
+.launcher-orbit{position:absolute;right:8%;top:50%;width:310px;height:310px;border:1px solid #ff7a2428;border-radius:50%;transform:translateY(-50%);box-shadow:0 0 40px #ff6a2410,inset 0 0 40px #ff6a2410;pointer-events:none}
+.launcher-section{display:flex;align-items:end;justify-content:space-between;margin:26px 0 14px}
+.launcher-section h2{font-size:22px;margin:0;color:#f5e9e2}
+.station-strip{border-color:#52301f;background:linear-gradient(105deg,#17110f,#101014 70%)}
+.hero-grid{gap:14px}
+.hero-card{min-height:218px;padding:21px;transition:transform .2s,border-color .2s,box-shadow .2s}
+.hero-card:hover{transform:translateY(-3px);border-color:#80502d;box-shadow:0 15px 34px #0007,0 0 20px #ff6a2416}
+.website-shortcut{margin-top:16px;border-color:#4b3023;background:linear-gradient(100deg,#19110e,#111014)}
+.website-shortcut strong{line-height:1.5}
+.login-gate{background:radial-gradient(ellipse at 50% 32%,#3b1a0d 0%,#151014 38%,#07070a 78%);overflow:auto}
+.login-card{width:min(470px,96vw);padding:34px;background:linear-gradient(145deg,rgba(24,18,19,.97),rgba(9,9,12,.98));border-color:#87502c;box-shadow:0 24px 80px #0009,0 0 50px #ff672b18,inset 0 1px #ff8a3226;backdrop-filter:blur(18px)}
+.login-brand{margin-bottom:30px}
+.login-brand .brand-logo{width:66px;height:66px;border-radius:12px;box-shadow:0 0 24px #ff76262b}
+.login-title{font-size:39px}
+.login-copy{font-size:12px;line-height:1.6}
+.login-card input{height:46px;background:#09090c;border-color:#514039}
+.login-card .glowbtn{height:46px}
+.login-status{padding:12px;font-size:9px}
+footer{background:rgba(8,8,10,.96)}
+::selection{background:#ff762655;color:#fff}
+@media(max-width:900px){.shell{grid-template-columns:190px minmax(0,1fr)}.launcher-art{right:-2%;opacity:.28;width:42%}.launcher-hero{padding:28px 24px}}
+@media(max-width:650px){.shell{display:block}.sidebar{position:static;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:10px}.side-label,.side-bottom{grid-column:1/-1}.nav{font-size:10px;padding:9px}.launcher-hero{min-height:300px;padding:24px 20px}.launcher-art{width:58%;right:-10%;top:24%;opacity:.16}.launcher-copy h1{font-size:42px}main{padding:22px 14px}}
