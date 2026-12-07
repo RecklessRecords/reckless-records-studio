@@ -61,6 +61,8 @@
     <button class="nav" data-page="production">☑ <span>Production Desk</span></button>
     <button class="nav" data-page="promo">✦ <span>Promo & Social</span></button>
     <button class="nav" data-page="publish">➤ <span>Veröffentlichen</span></button>
+    <div class="side-label">ADMINISTRATION</div>
+    <button class="nav" data-page="admin">⚙ <span>Admin Control Center</span></button>
     <div class="side-bottom"><div class="signal"></div><small>SYSTEM STATUS</small><b>LOCAL MODE</b><small>Deine Entwürfe bleiben auf diesem PC.</small></div>
   </aside>
   <main><div id="startupError" class="startup-error" hidden role="alert"></div>
@@ -232,6 +234,29 @@
       <div class="eyebrow">DEPLOYMENT / BASE44 BRIDGE</div><h1>DIRECT <span>PUBLISH</span></h1><p class="sub">Richte die sichere Verbindung zu deiner Reckless-Records-Website ein.</p>
       <div class="notice">⚠ Die Website-Verbindung ist noch nicht aktiviert. Bitte trage hier die von Base44 bereitgestellte API-/Backend-URL ein. Ohne diese Angaben werden Inhalte nicht veröffentlicht.</div>
       <div class="editor-layout"><form id="settingsForm" class="panel"><div class="panel-title">⚙ BASE44 CONNECTION</div><label>BASE44 APP-ID<input id="settingsAppId" placeholder="App-ID deiner Reckless-Records-App"></label><label>BASE44 BACKEND-FUNCTION<input id="functionName" value="studioPublish" placeholder="studioPublish"></label><label>WEBSITE-URL<input id="siteUrl" type="url" value="https://recklessrecords.base44.app"></label><button class="glowbtn full">VERBINDUNGSDATEN SPEICHERN</button><p class="muted tiny">Die Website-Veröffentlichung läuft über deine angemeldete Base44-Sitzung und eine serverseitig geprüfte Backend-Funktion. Kein Master-Key in der Desktop-App.</p></form><div class="panel"><div class="panel-title">➤ INHALTE SENDEN</div><label>INHALTSTYP<select id="publishType"><option value="article">Artikel</option><option value="show">Show</option></select></label><label>GESPEICHERTER INHALT<select id="publishItem"></select></label><button class="glowbtn full" id="publishButton">JETZT VERÖFFENTLICHEN ↗</button><div id="publishStatus" class="statusline">WARTET AUF KONFIGURATION</div></div></div>
+    </section>
+
+    <section class="page" id="admin">
+      <div class="eyebrow">RECKLESS RECORDS / NATIVE ADMINISTRATION</div>
+      <h1>ADMIN <span>CONTROL</span></h1>
+      <p class="sub">Zentrale Verwaltung für die in den Screenshots gezeigten Website-Bereiche. Datensätze werden in deinem Supabase-Projekt gespeichert.</p>
+      <div class="admin-layout">
+        <aside class="panel admin-modules"><div class="panel-title">MODULE</div><div id="adminModuleNav"></div></aside>
+        <div class="panel admin-workspace">
+          <div class="admin-workspace-head"><div><div class="eyebrow" id="adminCategory">ADMINISTRATION</div><h2 id="adminModuleTitle">Dashboard</h2><p class="muted tiny" id="adminModuleDescription">Modul auswählen</p></div><button class="mini" id="adminRefresh">AKTUALISIEREN ↻</button></div>
+          <div class="admin-stats" id="adminStats"></div>
+          <form id="adminRecordForm" class="admin-record-form">
+            <div class="panel-title">NEUEN DATENSATZ ANLEGEN / BEARBEITEN</div>
+            <label>TITEL / BEZEICHNUNG<input id="adminRecordTitle" required maxlength="160" placeholder="Name oder Titel"></label>
+            <div class="two"><label>STATUS<input id="adminRecordStatus" maxlength="40" placeholder="active / draft / open"></label><label>DETAILS (JSON)<input id="adminRecordDetails" placeholder='{"description":"…"}'></label></div>
+            <div class="row"><button class="glowbtn" id="adminRecordSave">SPEICHERN</button><button type="button" class="ghost" id="adminRecordCancel">ABBRECHEN</button></div>
+            <div id="adminRecordStatusLine" class="statusline">BEREIT · SUPABASE ADMIN-DATENBANK</div>
+          </form>
+          <div class="admin-records-head"><h3>DATENSÄTZE</h3><span class="muted tiny" id="adminRecordCount">0 EINTRÄGE</span></div>
+          <div id="adminRecords" class="admin-records"><div class="empty">Lade Admin-Daten …</div></div>
+        </div>
+      </div>
+      <p class="muted tiny admin-footnote">Hinweis: Dies ist die erste native Admin-Datenoberfläche. Die Screenshots zeigen die Modulnamen, aber keine Base44-Datenschemata oder Workflows. Spezifische Funktionen und vorhandene Base44-Daten werden nach einem App-Export bzw. Datenexport gezielt migriert.</p>
     </section>
   </main>
 </div>
