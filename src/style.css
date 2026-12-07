@@ -115,3 +115,21 @@ footer{background:rgba(8,8,10,.96)}
 .admin-record-actions{display:flex;gap:6px;align-items:flex-start;flex-shrink:0}
 .admin-footnote{margin-top:16px}
 @media(max-width:850px){.admin-layout{grid-template-columns:1fr}.admin-modules{max-height:230px}.admin-stats{grid-template-columns:1fr 1fr}.admin-record{flex-direction:column}}
+
+/* Private AI Jingle Maker */
+.jingle-layout{display:grid;grid-template-columns:minmax(290px,370px) minmax(0,1fr);gap:18px;align-items:start}
+.jingle-builder,.jingle-library{padding:18px;min-width:0}
+.jingle-kind,.jingle-options,.jingle-filter{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:9px 0 15px}
+.jingle-options{grid-template-columns:repeat(3,minmax(0,1fr))}
+.jingle-kind button,.jingle-options button,.jingle-filter button{border:1px solid #34232d;background:#100d12;color:#a89aa5;border-radius:7px;padding:11px 6px;font:700 10px Inter;cursor:pointer}
+.jingle-kind button.active,.jingle-options button.active,.jingle-filter button.active{border-color:#b52d72;color:#ff6ba8;background:#2a1020;box-shadow:0 0 15px #b52d7230}
+.jingle-toggle{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid #174d55;border-radius:7px;color:#52d9e8;margin:15px 0}
+.jingle-library-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.jingle-filter{display:flex;justify-content:flex-end;margin-top:0}
+.jingle-filter button{padding:8px 14px}
+.jingle-audio-card{border:1px solid #29202b;background:#0d0a10;border-radius:8px;padding:14px;margin:10px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
+.jingle-audio-meta{min-width:0}.jingle-audio-meta b{display:block;overflow-wrap:anywhere;color:#f5eaf1}.jingle-audio-meta small{display:block;color:#9b8995;margin-top:5px;font-size:10px}
+.jingle-audio-card audio{width:100%;grid-column:1/-1;height:34px}
+.jingle-audio-card .mini{grid-column:2;grid-row:1}
+.jingle-briefings{margin-top:24px;padding-top:16px;border-top:1px solid #30212d}
+@media(max-width:900px){.jingle-layout{grid-template-columns:1fr}}
