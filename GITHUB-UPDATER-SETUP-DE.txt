@@ -1,0 +1,50 @@
+RECKLESS RECORDS STUDIO – GITHUB AUTO-UPDATER
+Version 0.9.1
+
+VORGESEHENES REPOSITORY
+https://github.com/RecklessRecords/reckless-records-studio
+Git-Remote:
+https://github.com/RecklessRecords/reckless-records-studio.git
+Repository-Name inklusive fuehrendem Bindestrich:
+-reckless-records-studio
+
+WICHTIG ZUR SICHTBARKEIT
+Das bestehende Repository ist aktuell PRIVAT.
+Der mitgelieferte Client-Updater ist fuer oeffentlich lesbare GitHub Releases eingerichtet.
+Damit installierte Apps ohne persoenlichen GitHub-Token Updates laden koennen, muss dieses Repository auf PUBLIC gestellt werden.
+Das macht den gesamten dort gespeicherten Quellcode fuer alle sichtbar.
+Alternative bei vertraulichem Quellcode: privates Quellcode-Repository behalten und ein separates oeffentliches Releases-Repository verwenden. Die Build-Pipeline muss dann in dieses zweite Repository veroeffentlichen.
+
+LOKALES PROJEKT AKTUALISIEREN
+- Dieses ZIP in den bereits vorhandenen Projektordner entpacken und Dateien ueberschreiben.
+- Den bestehenden versteckten .git-Ordner NICHT loeschen.
+- PowerShell im Projektordner oeffnen.
+
+REMOTE KORRIGIEREN
+git remote set-url origin https://github.com/RecklessRecords/reckless-records-studio.git
+git remote -v
+
+REMOTE-HISTORIE UEBERNEHMEN
+Das GitHub-Repository enthaelt bereits README.md und LICENSE. Der lokale erste Commit kann eine unabhaengige Historie haben:
+git pull origin main --allow-unrelated-histories --no-rebase
+
+Wenn Git einen Editor oeffnet, die vorgeschlagene Merge-Commit-Nachricht speichern und den Editor schliessen. Falls Konflikte gemeldet werden, nicht blind ueberschreiben; zuerst Konfliktdateien pruefen.
+
+QUELLCODE HOCHLADEN
+git add .
+git commit -m "Reckless Records Studio 0.9.1"
+git push -u origin main
+
+ERSTER RELEASE (ERST NACH SICHTBARKEITS-ENTSCHEIDUNG)
+git tag v0.9.1
+git push origin v0.9.1
+
+GITHUB ACTIONS
+Workflow: .github/workflows/release-windows.yml
+Er wird bei Tags v* gestartet, erstellt den Windows-NSIS-Installer und publiziert Release-Dateien samt latest.yml.
+Unter Settings > Actions > General muessen Workflow permissions Schreibrechte fuer Contents erlauben (falls GitHub danach fragt).
+Der Workflow verwendet das kurzlebige GitHub Actions GITHUB_TOKEN und speichert keinen persoenlichen Token im Client.
+
+UPDATER-HINWEIS
+Der Updater funktioniert nur in einer installierten, paketierten NSIS-App, nicht mit npm start.
+Bei privaten GitHub-Repositories benoetigt electron-updater laut Dokumentation ein zur Laufzeit bereitgestelltes GH_TOKEN. Ein solches Token wird nicht in die App eingebaut.
