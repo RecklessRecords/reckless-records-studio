@@ -6,18 +6,15 @@
   <div class="login-card">
     <div class="brand login-brand"><img class="brand-logo" src="/assets/reckless-records-logo.webp" alt="Reckless Records Logo"><div><b>RECKLESS RECORDS</b><small>STUDIO ACCESS CONTROL</small></div></div>
     <div class="login-title">USER <span>LOGIN</span></div>
-    <p class="login-copy">Melde dich mit deinem Reckless-Records-Base44-Konto an.</p>
+    <p class="login-copy">Melde dich mit deinem Reckless-Records-Supabase-Konto an.</p>
     <form id="loginForm">
-      <label>BASE44 APP-ID<input id="loginAppId" required placeholder="App-ID aus der Base44 API-Dokumentation"></label>
       <label>E-MAIL-ADRESSE<input id="loginEmail" type="email" required autocomplete="username" placeholder="name@example.com"></label>
-      <label>PASSWORT<input id="loginPassword" type="password" required autocomplete="current-password" placeholder="Dein Base44-Passwort"></label>
+      <label>PASSWORT<input id="loginPassword" type="password" required autocomplete="current-password" placeholder="Dein Supabase-Passwort"></label>
       <button class="glowbtn full" id="loginButton">SICHER ANMELDEN ↗</button>
     </form>
-    <div class="login-divider"><span>ODER MIT GOOGLE</span></div>
-    <button class="google-login-button" id="googleLoginButton" type="button">GOOGLE LOGIN ↗</button>
     <div class="login-update-panel"><div class="login-update-head"><span class="live-dot"></span><b>APP UPDATE CENTER</b><button type="button" id="loginUpdateCheck">JETZT PRÜFEN ↻</button></div><div id="loginUpdateStatus">UPDATE-SUCHE WIRD GESTARTET …</div><div class="update-progress"><span id="loginUpdateProgress"></span></div></div>
-    <div id="loginStatus" class="login-status">BASE44 AUTHENTICATION · HTTPS</div>
-    <small class="login-note">Dein Passwort wird nicht in der App gespeichert. Die Anmeldung erfolgt über Base44.</small>
+    <div id="loginStatus" class="login-status">SUPABASE AUTHENTICATION · HTTPS</div>
+    <small class="login-note">Dein Passwort wird nicht lokal gespeichert. Die Anmeldung erfolgt verschlüsselt über Supabase.</small>
   </div>
 </div>
 <div id="splash" class="splash">
@@ -48,7 +45,7 @@
 <header class="topbar">
   <div class="brand"><img class="brand-logo header-logo" src="/assets/reckless-records-logo.webp" alt="Reckless Records Logo"><div><b>RECKLESS RECORDS</b><small>RADIO MANAGEMENT · <i>● CONTROL ROOM</i></small></div></div>
   <div class="topnav"><span>ON AIR</span><span>PROGRAMMING</span><span>EDITORIAL</span><span>PRODUCTION</span></div>
-  <div class="user"><span class="live-dot"></span><span id="signedInUser">BASE44 USER</span><button id="updateCheck" class="update-chip">↻ UPDATES</button><button id="logoutButton" class="update-chip">LOGOUT</button></div>
+  <div class="user"><span class="live-dot"></span><span id="signedInUser">RECKLESS USER</span><button id="updateCheck" class="update-chip">↻ UPDATES</button><button id="logoutButton" class="update-chip">LOGOUT</button></div>
 </header>
 <div class="ticker"><span>◆ RECKLESS RECORDS</span><b>LAUT.FM BROADCAST CONTROL</b><span>PROGRAMMING</span><span>NEWSROOM</span><span>PRODUCTION DESK</span><span>COMMUNITY & PROMOTION</span></div>
 <div class="shell">
