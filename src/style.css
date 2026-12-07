@@ -93,3 +93,25 @@ footer{background:rgba(8,8,10,.96)}
 ::selection{background:#ff762655;color:#fff}
 @media(max-width:900px){.shell{grid-template-columns:190px minmax(0,1fr)}.launcher-art{right:-2%;opacity:.28;width:42%}.launcher-hero{padding:28px 24px}}
 @media(max-width:650px){.shell{display:block}.sidebar{position:static;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:10px}.side-label,.side-bottom{grid-column:1/-1}.nav{font-size:10px;padding:9px}.launcher-hero{min-height:300px;padding:24px 20px}.launcher-art{width:58%;right:-10%;top:24%;opacity:.16}.launcher-copy h1{font-size:42px}main{padding:22px 14px}}
+
+/* Native admin control center */
+.admin-layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:16px;align-items:start}
+.admin-modules{max-height:72vh;overflow:auto;padding:14px}
+.admin-nav-group{font-size:9px;letter-spacing:1.6px;color:var(--orange);font-weight:800;text-transform:uppercase;padding:13px 8px 6px}
+.admin-module-btn{display:block;width:100%;text-align:left;background:transparent;border:1px solid transparent;color:#aaa;padding:8px 9px;border-radius:5px;font:600 11px Inter;cursor:pointer}
+.admin-module-btn:hover,.admin-module-btn.active{color:#fff;border-color:#82401f;background:#25130e;box-shadow:inset 2px 0 var(--orange)}
+.admin-workspace{min-width:0;padding:20px}
+.admin-workspace-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.admin-workspace-head h2{margin:4px 0;font:800 28px 'Barlow Condensed';color:#f5eee9}
+.admin-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0}
+.admin-stats>div{background:#0b0a0c;border:1px solid #34231d;border-radius:6px;padding:12px}
+.admin-stats small,.admin-record small{display:block;color:#9b918c;font-size:9px;letter-spacing:1px}
+.admin-stats b{display:block;color:var(--orange);font:800 19px 'Barlow Condensed';margin-top:5px}
+.admin-record-form{border:1px solid #38251d;border-radius:7px;padding:15px;margin:14px 0 20px;background:#0d0b0c}
+.admin-records-head{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #39251d}
+.admin-records-head h3{font:800 16px 'Barlow Condensed';letter-spacing:1px}
+.admin-record{display:flex;justify-content:space-between;gap:15px;padding:13px 4px;border-bottom:1px solid #29201d}
+.admin-record pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#8faaa0;font-size:10px;max-height:100px;overflow:auto}
+.admin-record-actions{display:flex;gap:6px;align-items:flex-start;flex-shrink:0}
+.admin-footnote{margin-top:16px}
+@media(max-width:850px){.admin-layout{grid-template-columns:1fr}.admin-modules{max-height:230px}.admin-stats{grid-template-columns:1fr 1fr}.admin-record{flex-direction:column}}
