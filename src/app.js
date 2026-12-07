@@ -12,34 +12,64 @@ function page(p){document.querySelectorAll(".page").forEach(x=>x.classList.toggl
 document.querySelectorAll(".nav").forEach(b=>b.onclick=()=>page(b.dataset.page));
 document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>page(b.dataset.go));
 function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-let base44 = null;
+// ---- Supabase authentication (Base44 login removed) ----
+const SUPABASE_URL = "https://ydlckcxfrvvbmaoqpnmn.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable__A5G-8CFem0l-rs-zuzZmw_y1P_UU_";
+let supabaseSession = null;
+let currentProfile = null;
 function setLoginStatus(message, bad=false){const el=$("loginStatus");if(el){el.textContent=message;el.classList.toggle("error",bad);}}
-function revealWorkspace(user){$("loginGate").classList.add("login-hidden");$("signedInUser").textContent=(user.full_name||user.email||"BASE44 USER").toUpperCase();document.querySelector(".shell").classList.remove("auth-locked");document.querySelector("footer").classList.remove("auth-locked");}
-async function createBase44Client(appId){base44=createClient({appId});return base44;}
-$("loginAppId").value=localStorage.getItem("rr_app_id")||"";
-$("settingsAppId").value=localStorage.getItem("rr_app_id")||"";
-$("loginForm").onsubmit=async e=>{
- e.preventDefault();const appId=$("loginAppId").value.trim(),email=$("loginEmail").value.trim(),password=$("loginPassword").value;
- if(!appId){setLoginStatus("Bitte die Base44 App-ID eintragen.",true);return;}
- const btn=$("loginButton");btn.disabled=true;btn.textContent="ANMELDUNG LÄUFT …";setLoginStatus("VERBINDE MIT BASE44 …");
- try{await createBase44Client(appId);const result=await base44.auth.loginViaEmailPassword(email,password);localStorage.setItem("rr_app_id",appId);$("settingsAppId").value=appId;revealWorkspace(result.user);$("loginPassword").value="";setLoginStatus("ANGEMELDET");}
- catch(err){setLoginStatus(err.status===401?"E-Mail oder Passwort ist nicht korrekt.":err.status===403?"Dein Konto muss eventuell erst per E-Mail bestätigt werden.":(err.message||"Anmeldung fehlgeschlagen."),true);}
- finally{btn.disabled=false;btn.textContent="SICHER ANMELDEN ↗";}
-};
-$("googleLoginButton")?.addEventListener("click", async()=>{
- const appId=$("loginAppId").value.trim();
- if(!appId){setLoginStatus("Bitte zuerst die Base44 App-ID eintragen.",true);return;}
- const btn=$("googleLoginButton");btn.disabled=true;btn.textContent="GOOGLE VERBINDUNG WIRD GEÖFFNET …";setLoginStatus("LEITE ZU GOOGLE / BASE44 WEITER …");
- try{await createBase44Client(appId);localStorage.setItem("rr_app_id",appId);$("settingsAppId").value=appId;base44.auth.loginWithProvider("google",window.location.href);}
- catch(err){setLoginStatus("GOOGLE LOGIN FEHLER: "+(err.message||"Anmeldung konnte nicht gestartet werden."),true);btn.disabled=false;btn.textContent="GOOGLE LOGIN ↗";}
-});
-$("logoutButton").onclick=()=>{if(base44){base44.auth.logout("https://recklessrecords.base44.app");}else{localStorage.removeItem("rr_app_id");location.reload();}};
-async function restoreBase44Session(){
- const appId=localStorage.getItem("rr_app_id");if(!appId)return;
- try{await createBase44Client(appId);const user=await base44.auth.me();if(user)revealWorkspace(user);}
- catch(_){setLoginStatus("Bitte erneut mit deinem Base44-Konto anmelden.",true);}
+function revealWorkspace(user, profile){
+  $("loginGate").classList.add("login-hidden");
+  const role=profile?.role||"viewer";
+  $("signedInUser").textContent=((user.user_metadata?.full_name||user.user_metadata?.name||user.email||"SUPABASE USER")+" · "+role.toUpperCase()).toUpperCase();
+  document.querySelector(".shell").classList.remove("auth-locked");
+  document.querySelector("footer").classList.remove("auth-locked");
 }
-restoreBase44Session();
+async function supabaseRequest(path, options={}){
+  const response=await fetch(SUPABASE_URL+path,{...options,headers:{
+    apikey:SUPABASE_PUBLISHABLE_KEY,
+    "Content-Type":"application/json",
+    ...(options.headers||{})
+  }});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.msg||data.message||data.error_description||data.error||"Supabase-Anfrage fehlgeschlagen ("+response.status+")");
+  return data;
+}
+async function loadProfile(user, token){
+  const rows=await supabaseRequest("/rest/v1/profiles?id=eq."+encodeURIComponent(user.id)+"&select=email,display_name,role",{headers:{Authorization:"Bearer "+token}});
+  currentProfile=rows?.[0]||{role:"viewer",email:user.email};
+  return currentProfile;
+}
+$("loginForm").onsubmit=async e=>{
+  e.preventDefault();
+  const email=$("loginEmail").value.trim(),password=$("loginPassword").value;
+  const btn=$("loginButton");btn.disabled=true;btn.textContent="ANMELDUNG LÄUFT …";setLoginStatus("VERBINDE MIT RECKLESS RECORDS CLOUD …");
+  try{
+    const result=await supabaseRequest("/auth/v1/token?grant_type=password",{method:"POST",body:JSON.stringify({email,password})});
+    if(!result.access_token||!result.user)throw new Error("Supabase hat keine gültige Sitzung zurückgegeben.");
+    supabaseSession=result;
+    localStorage.setItem("rr_supabase_session",JSON.stringify(result));
+    const profile=await loadProfile(result.user,result.access_token);
+    revealWorkspace(result.user,profile);$("loginPassword").value="";
+    setLoginStatus("MIT SUPABASE VERBUNDEN · ROLLE: "+String(profile.role||"viewer").toUpperCase());
+  }catch(err){setLoginStatus(err.message||"Anmeldung fehlgeschlagen.",true);}
+  finally{btn.disabled=false;btn.textContent="SICHER ANMELDEN ↗";}
+};
+$("logoutButton").onclick=async()=>{
+  try{if(supabaseSession?.access_token)await supabaseRequest("/auth/v1/logout",{method:"POST",headers:{Authorization:"Bearer "+supabaseSession.access_token}});}catch(_){}
+  supabaseSession=null;currentProfile=null;localStorage.removeItem("rr_supabase_session");location.reload();
+};
+async function restoreSupabaseSession(){
+  const raw=localStorage.getItem("rr_supabase_session");if(!raw)return;
+  try{
+    supabaseSession=JSON.parse(raw);
+    if(!supabaseSession?.access_token)throw new Error("Sitzung fehlt");
+    const user=await supabaseRequest("/auth/v1/user",{headers:{Authorization:"Bearer "+supabaseSession.access_token}});
+    const profile=await loadProfile(user,supabaseSession.access_token);
+    revealWorkspace(user,profile);setLoginStatus("SUPABASE-SITZUNG WIEDERHERGESTELLT · "+String(profile.role||"viewer").toUpperCase());
+  }catch(_){supabaseSession=null;localStorage.removeItem("rr_supabase_session");setLoginStatus("Sitzung abgelaufen. Bitte erneut anmelden.",true);}
+}
+restoreSupabaseSession();
 
 
 // ---- laut.fm public station monitor (read-only API) ----
