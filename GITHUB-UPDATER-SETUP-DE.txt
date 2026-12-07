@@ -1,5 +1,5 @@
 RECKLESS RECORDS STUDIO – GITHUB AUTO-UPDATER
-Version 0.9.1
+Version 0.0.1524
 
 VORGESEHENES REPOSITORY
 https://github.com/RecklessRecords/reckless-records-studio
@@ -9,7 +9,7 @@ Repository-Name inklusive fuehrendem Bindestrich:
 -reckless-records-studio
 
 WICHTIG ZUR SICHTBARKEIT
-Das bestehende Repository ist aktuell PRIVAT.
+Das Ziel-Repository ist öffentlich.
 Der mitgelieferte Client-Updater ist fuer oeffentlich lesbare GitHub Releases eingerichtet.
 Damit installierte Apps ohne persoenlichen GitHub-Token Updates laden koennen, muss dieses Repository auf PUBLIC gestellt werden.
 Das macht den gesamten dort gespeicherten Quellcode fuer alle sichtbar.
