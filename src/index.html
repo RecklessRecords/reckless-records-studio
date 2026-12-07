@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="de">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Reckless Records Studio</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<div id="loginGate" class="login-gate">
+  <div class="login-card">
+    <div class="brand login-brand"><img class="brand-logo" src="/assets/reckless-records-logo.webp" alt="Reckless Records Logo"><div><b>RECKLESS RECORDS</b><small>STUDIO ACCESS CONTROL</small></div></div>
+    <div class="login-title">USER <span>LOGIN</span></div>
+    <p class="login-copy">Melde dich mit deinem Reckless-Records-Base44-Konto an.</p>
+    <form id="loginForm">
+      <label>BASE44 APP-ID<input id="loginAppId" required placeholder="App-ID aus der Base44 API-Dokumentation"></label>
+      <label>E-MAIL-ADRESSE<input id="loginEmail" type="email" required autocomplete="username" placeholder="name@example.com"></label>
+      <label>PASSWORT<input id="loginPassword" type="password" required autocomplete="current-password" placeholder="Dein Base44-Passwort"></label>
+      <button class="glowbtn full" id="loginButton">SICHER ANMELDEN ↗</button>
+    </form>
+    <div class="login-divider"><span>ODER MIT GOOGLE</span></div>
+    <button class="google-login-button" id="googleLoginButton" type="button">GOOGLE LOGIN ↗</button>
+    <div class="login-update-panel"><div class="login-update-head"><span class="live-dot"></span><b>APP UPDATE CENTER</b><button type="button" id="loginUpdateCheck">JETZT PRÜFEN ↻</button></div><div id="loginUpdateStatus">UPDATE-SUCHE WIRD GESTARTET …</div><div class="update-progress"><span id="loginUpdateProgress"></span></div></div>
+    <div id="loginStatus" class="login-status">BASE44 AUTHENTICATION · HTTPS</div>
+    <small class="login-note">Dein Passwort wird nicht in der App gespeichert. Die Anmeldung erfolgt über Base44.</small>
+  </div>
+</div>
+<div id="splash" class="splash">
+  <div class="splash-scan"></div><img class="splash-mark" src="/assets/reckless-records-logo.webp" alt="Reckless Records">
+  <div class="splash-sub">STUDIO CONTROL SYSTEM</div><div class="splash-equalizer"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="splash-loading"><span></span></div><small>INITIALIZING BROADCAST INTERFACE</small>
+</div>
+<script>
+  // Fail-safe: the splash must never cover the application if the module bundle fails.
+  window.__rrSplashFallback = setTimeout(() => {
+    const splash = document.getElementById("splash");
+    if (splash) splash.classList.add("splash-hidden");
+  }, 3200);
+  window.addEventListener("error", event => {
+    const splash = document.getElementById("splash");
+    if (splash) splash.classList.add("splash-hidden");
+    const box = document.getElementById("startupError");
+    if (box) { box.hidden = false; box.textContent = "APP-FEHLER: " + (event.message || "Unbekannter JavaScript-Fehler") + " · Bitte App neu starten oder Fehlerprotokoll prüfen."; }
+  });
+  window.addEventListener("unhandledrejection", event => {
+    const splash = document.getElementById("splash");
+    if (splash) splash.classList.add("splash-hidden");
+    const box = document.getElementById("startupError");
+    if (box) { box.hidden = false; box.textContent = "STARTFEHLER: " + (event.reason?.message || String(event.reason || "Unbekannter Fehler")); }
+  });
+</script>
+<div class="topline"></div>
+<header class="topbar">
+  <div class="brand"><img class="brand-logo header-logo" src="/assets/reckless-records-logo.webp" alt="Reckless Records Logo"><div><b>RECKLESS RECORDS</b><small>RADIO MANAGEMENT · <i>● CONTROL ROOM</i></small></div></div>
+  <div class="topnav"><span>ON AIR</span><span>PROGRAMMING</span><span>EDITORIAL</span><span>PRODUCTION</span></div>
+  <div class="user"><span class="live-dot"></span><span id="signedInUser">BASE44 USER</span><button id="updateCheck" class="update-chip">↻ UPDATES</button><button id="logoutButton" class="update-chip">LOGOUT</button></div>
+</header>
+<div class="ticker"><span>◆ RECKLESS RECORDS</span><b>LAUT.FM BROADCAST CONTROL</b><span>PROGRAMMING</span><span>NEWSROOM</span><span>PRODUCTION DESK</span><span>COMMUNITY & PROMOTION</span></div>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="side-label">CONTROL CENTER</div>
+    <button class="nav active" data-page="dashboard">▦ <span>Dashboard</span></button>
+    <button class="nav" data-page="station">◉ <span>Sender / On Air</span><em class="nav-live">LIVE</em></button>
+    <button class="nav" data-page="lautadmin">♫ <span>laut.fm Control</span></button>
+    <button class="nav" data-page="website">▣ <span>Website & Admin</span></button>
+    <button class="nav" data-page="shows">◷ <span>Show Planner</span><em id="showCount">0</em></button>
+    <button class="nav" data-page="articles">▤ <span>Newsroom / Artikel</span><em id="articleCount">0</em></button>
+    <button class="nav" data-page="media">▧ <span>Media Manager</span></button>
+    <button class="nav" data-page="production">☑ <span>Production Desk</span></button>
+    <button class="nav" data-page="promo">✦ <span>Promo & Social</span></button>
+    <button class="nav" data-page="publish">➤ <span>Veröffentlichen</span></button>
+    <div class="side-bottom"><div class="signal"></div><small>SYSTEM STATUS</small><b>LOCAL MODE</b><small>Deine Entwürfe bleiben auf diesem PC.</small></div>
+  </aside>
+  <main><div id="startupError" class="startup-error" hidden role="alert"></div>
+    <section class="page active" id="dashboard">
+      <div class="eyebrow">◉ CONTROL ROOM / OVERVIEW</div><h1>RECKLESS <span>STUDIO</span></h1>
+      <p class="sub">Deine Schaltzentrale für Shows, News und Veröffentlichungen.</p>
+      <div class="station-strip panel">
+        <div class="station-strip-left"><span class="live-pulse"></span><div><small>LAUT.FM STATION STATUS</small><strong>RECKLESSRECORDS</strong><small id="dashboardTrack">Live-Daten werden geladen …</small></div></div>
+        <div class="station-metric"><small>HÖRER</small><b id="dashboardListeners">—</b></div>
+        <div class="station-metric"><small>STREAM</small><b id="dashboardStreamState">PRÜFUNG</b></div>
+        <button class="glowbtn" data-go="station">SENDER ÖFFNEN ↗</button>
+      </div>
+      <div class="website-shortcut panel"><div><small>VOLLSTÄNDIGES BASE44 BACKEND</small><strong>Deine bestehende Reckless-Records-Website direkt aus dem Studio bedienen.</strong><span>Originale Seiten, Admin-Menüs, Daten und Workflows – keine nachgebaute Demo.</span></div><button class="glowbtn" data-open-website>WEBSITE / ADMIN ÖFFNEN ↗</button></div>
+      <div class="hero-grid">
+        <div class="hero-card"><div class="card-top"><span>01 / PROGRAMMING</span><b>● READY</b></div><div class="bigicon">◷</div><h2>SHOW PLANNER</h2><p>Shows planen, Zeiten festlegen und Sendungsdetails organisieren.</p><button class="glowbtn" data-go="shows">SHOWS VERWALTEN ↗</button></div>
+        <div class="hero-card pink"><div class="card-top"><span>02 / EDITORIAL</span><b>● READY</b></div><div class="bigicon">▤</div><h2>NEWSROOM</h2><p>Artikel schreiben, Entwürfe speichern und Beiträge vorbereiten.</p><button class="glowbtn" data-go="articles">ARTIKEL ÖFFNEN ↗</button></div>
+        <div class="hero-card cyan"><div class="card-top"><span>03 / OPERATIONS</span><b>● READY</b></div><div class="bigicon">☑</div><h2>PRODUCTION DESK</h2><p>Sendungs-Checklisten, Aufgaben und Produktionsabläufe organisieren.</p><button class="glowbtn" data-go="production">PRODUKTION ÖFFNEN ↗</button></div>
+      </div>
+      <div class="section-head"><div><div class="eyebrow">LIVE WORKSPACE</div><h2>LETZTE AKTIVITÄTEN</h2></div><span class="muted">LOKAL GESPEICHERT</span></div>
+      <div id="showList" class="itemlist"></div><div id="activity" class="activity"><div class="empty">Noch keine Aktivitäten. Lege deine erste Show oder deinen ersten Artikel an.</div></div>
+    </section>
+    <section class="page" id="website">
+      <div class="eyebrow">BASE44 WEB APP / FULL ADMIN WORKSPACE</div><h1>WEBSITE <span>& ADMIN</span></h1>
+      <p class="sub">Öffne deine bestehende Reckless-Records-Website als integriertes Fenster innerhalb von Reckless Records Studio.</p>
+      <div class="website-launch panel">
+        <div class="website-launch-brand"><img src="/assets/reckless-records-logo.webp" alt="Reckless Records Logo"><div><small>CONNECTED WEBSITE</small><h2>RECKLESSRECORDS.BASE44.APP</h2><span>HOME · ADMIN · ORIGINAL BASE44 APPLICATION</span></div></div>
+        <p>Hier wird die echte Website geladen – nicht nur ein Screenshot oder eine statische Nachbildung. Dadurch bleiben die vorhandenen Base44-Seiten, Datenbank-Aktionen, Formulare und Admin-Funktionen in ihrer Originalumgebung verfügbar, soweit dein angemeldetes Benutzerkonto dafür berechtigt ist.</p>
+        <button class="glowbtn" id="openWebsiteButton">VOLLSTÄNDIGE WEBSITE ÖFFNEN ↗</button>
+        <div id="websiteOpenStatus" class="statusline">BEREIT · ÖFFNET IN EINEM DESKTOP-FENSTER</div>
+      </div>
+      <div class="website-capabilities">
+        <div class="panel"><b>NEWSROOM & CONTENT</b><span>News, Artikel, Kategorien und redaktionelle Verwaltung.</span></div>
+        <div class="panel"><b>EVENTS & COMMUNITY</b><span>Events, Giveaways, Tickets, Galerie und Partner.</span></div>
+        <div class="panel"><b>WEBSITE-MANAGEMENT</b><span>Support, Kontakt, FAQ, Profile und weitere vorhandene Admin-Bereiche.</span></div>
+        <div class="panel"><b>BASE44 DATEN & BENUTZER</b><span>Originale Datensätze, Benutzerrechte und Backend-Workflows deiner Website.</span></div>
+      </div>
+      <p class="muted tiny">Sicherheits- und Funktionshinweis: Die Website verwendet ihre eigene Base44-Anmeldung und Berechtigungen. Das Fenster teilt nicht automatisch den lokalen App-Login. Melde dich dort mit einem Website-Benutzerkonto an. Externe Links werden im Standardbrowser geöffnet.</p>
+    </section>
+    <section class="page" id="lautadmin">
+      <div class="eyebrow">LAUT.FM RADIOADMIN API / STATION OPERATIONS</div><h1>LAUT.FM <span>CONTROL</span></h1>
+      <p class="sub">DJs einladen, Rollen verwalten, Playlists bearbeiten und den laut.fm-Sendeplan synchronisieren.</p>
+      <div class="laut-connect panel">
+        <div><span class="live-pulse"></span><div><small>RADIOADMIN AUTHENTICATION</small><strong id="lautConnectionState">NICHT VERBUNDEN</strong><small id="lautConnectionHint">Radioadmin-Token sicher hinterlegen, um den Sender zu verwalten.</small></div></div>
+        <div class="laut-token-actions"><a class="ghost linkbtn" href="https://radioadmin.laut.fm/login?callback_url=LautfmMCP" target="_blank" rel="noreferrer">LAUT.FM LOGIN / TOKEN ↗</a><button class="ghost" id="lautTokenSetup">TOKEN EINRICHTEN</button></div>
+      </div>
+      <div id="lautTokenPanel" class="panel laut-token-panel hidden">
+        <div class="panel-title">RADIOADMIN TOKEN VERBINDUNG</div>
+        <p class="muted tiny">Melde dich bei laut.fm an und verwende den Radioadmin-Zugriffstoken. Der Token wird lokal mit Windows DPAPI / Electron safeStorage verschlüsselt und nicht im Browser-LocalStorage abgelegt. Bitte niemals dein laut.fm-Passwort hier eintragen.</p>
+        <label>RADIOADMIN API TOKEN<input id="lautTokenInput" type="password" autocomplete="off" placeholder="Bearer Token einfügen"></label>
+        <div class="row"><button class="glowbtn" id="lautSaveToken">TOKEN VERSCHLÜSSELT SPEICHERN</button><button class="ghost" id="lautForgetToken">TOKEN LÖSCHEN</button></div>
+        <div id="lautTokenStatus" class="statusline">WARTET AUF TOKEN</div>
+      </div>
+      <div class="laut-station-select panel"><label>DEIN LAUT.FM SENDER<select id="lautStationSelect"><option value="">Zuerst verbinden …</option></select></label><button class="ghost" id="lautLoadAll">DATEN LADEN ↻</button><div id="lautApiStatus" class="statusline">NICHT VERBUNDEN</div></div>
+      <div class="laut-tabs">
+        <button class="laut-tab active" data-laut-tab="djs">DJ-TEAM</button>
+        <button class="laut-tab" data-laut-tab="playlists">PLAYLISTS</button>
+        <button class="laut-tab" data-laut-tab="schedule">SENDEPLAN</button>
+      </div>
+      <div class="laut-panel active" id="laut-djs">
+        <div class="laut-two">
+          <div class="panel"><div class="panel-title">DJ-TEAM / BERECHTIGUNGEN</div><div id="lautUsers" class="itemlist"><div class="empty">Verbinde deinen Radioadmin-Zugang.</div></div></div>
+          <form class="panel" id="lautInviteForm"><div class="panel-title">NEUEN DJ EINLADEN</div><label>E-MAIL-ADRESSE<input id="lautInviteEmail" type="email" required placeholder="dj@example.com"></label><label>ROLLE<select id="lautInviteRole"><option value="dj">DJ – Sendungen / Musik</option><option value="editor">Editor – Inhalte bearbeiten</option><option value="owner">Owner – Vollzugriff</option></select></label><button class="glowbtn full">EINLADUNG SENDEN ↗</button><p class="muted tiny">laut.fm versendet eine Einladung an die angegebene E-Mail-Adresse. Owner-Rechte nur an absolut vertrauenswürdige Personen vergeben.</p><div id="lautInviteStatus" class="statusline"></div></form>
+        </div>
+      </div>
+      <div class="laut-panel" id="laut-playlists">
+        <div class="laut-two">
+          <div class="panel"><div class="panel-title">PLAYLIST-BIBLIOTHEK</div><div id="lautPlaylists" class="itemlist"><div class="empty">Noch keine Playlists geladen.</div></div>
+            <form id="lautCreatePlaylistForm" class="laut-create"><div class="panel-title">NEUE PLAYLIST</div><label>NAME<input id="lautNewPlaylistTitle" required placeholder="z. B. Friday Night Mix"></label><label>BESCHREIBUNG<input id="lautNewPlaylistDesc" placeholder="Beschreibung"></label><label>FARBE<input id="lautNewPlaylistColor" type="color" value="#ff7a24"></label><button class="glowbtn full">PLAYLIST ERSTELLEN</button></form>
+          </div>
+          <div class="panel"><div class="panel-title">PLAYLIST DETAILS</div><div id="lautPlaylistDetail" class="empty">Wähle links eine Playlist aus.</div>
+            <form id="lautAddTrackForm" class="laut-create"><div class="panel-title">TRACK ÜBER ID HINZUFÜGEN</div><label>LAUT.FM TRACK-ID<input id="lautTrackId" type="number" min="1" required placeholder="Track-ID"></label><button class="glowbtn full">TRACK HINZUFÜGEN</button><p class="muted tiny">Die API nimmt hier eine Track-ID entgegen. Eine Track-Suche und Audio-Upload-Oberfläche können separat ergänzt werden.</p></form>
+          </div>
+        </div>
+      </div>
+      <div class="laut-panel" id="laut-schedule">
+        <div class="panel"><div class="panel-title">LAUT.FM SENDPLAN / API-DATEN</div><p class="muted tiny">Der laut.fm-Sendeplan wird hier direkt vom Server geladen. Änderungen werden erst nach bewusster Bestätigung gespeichert.</p><textarea id="lautScheduleJson" rows="16" spellcheck="false" placeholder="Sendeplan wird geladen …"></textarea><button class="glowbtn" id="lautSaveSchedule">ÄNDERUNGEN AN LAUT.FM SENDEN</button><div id="lautScheduleStatus" class="statusline"></div></div>
+      </div>
+      <p class="muted tiny">Hinweis: API-Zugriff setzt einen gültigen Radioadmin-Token und ausreichende Rechte für Reckless Records voraus. Schreibaktionen werden direkt an laut.fm gesendet. Die laut.fm-API dokumentiert Playlist-Erstellen/Bearbeiten, Track hinzufügen/entfernen, DJ-Einladungen/Rollen und Sendeplan-Änderungen. Eine Drag-and-drop-Umsortierung der Playlist-Reihenfolge ist in den hier geprüften API-Endpunkten nicht dokumentiert.</p>
+    </section>
+    <section class="page" id="station">
+      <div class="eyebrow">LAUT.FM INTEGRATION / PUBLIC STATION DATA</div><h1>ON <span>AIR</span></h1>
+      <p class="sub">Live-Status, aktueller Titel, Hörer und Sendeplan von laut.fm/recklessrecords.</p>
+      <div class="station-toolbar"><div><span class="live-pulse"></span><strong>RECKLESSRECORDS</strong><small id="stationApiStatus">VERBINDE MIT LAUT.FM API …</small></div><div class="row"><button class="ghost" id="refreshStation">↻ AKTUALISIEREN</button><a class="glowbtn linkbtn" href="https://radioadmin.laut.fm/" target="_blank" rel="noreferrer">RADIOADMIN ↗</a></div></div>
+      <div class="station-dashboard">
+        <div class="panel now-playing"><div class="panel-title">NOW PLAYING</div><div class="record-disc"><div class="record-label">RR</div></div><div class="track-meta"><small>AKTUELLER TITEL</small><h2 id="currentTrack">Lade Track …</h2><p id="currentArtist">RECKLESS RECORDS RADIO</p><span class="live-pill">● LAUT.FM STREAM</span></div>
+          <audio id="stationAudio" preload="none" src="https://stream.laut.fm/recklessrecords"></audio>
+          <div class="audio-controls"><button class="play-button" id="streamToggle">▶ STREAM HÖREN</button><span id="audioState">PLAYER BEREIT</span></div>
+        </div>
+        <div class="station-side">
+          <div class="metric-grid">
+            <div class="panel metric-card"><small>AKTUELLE HÖRER</small><b id="stationListeners">—</b><span>laut.fm API</span></div>
+            <div class="panel metric-card"><small>SENDER</small><b class="green-text" id="stationLiveState">ONLINE?</b><span>API-Status</span></div>
+            <div class="panel metric-card"><small>LETZTES UPDATE</small><b id="stationUpdated">—</b><span>Lokale Uhrzeit</span></div>
+            <div class="panel metric-card"><small>PLAYLIST / SENDUNG</small><b id="stationPlaylist">—</b><span>laut.fm Programm</span></div>
+          </div>
+          <div class="panel"><div class="panel-title">LETZTE TITEL</div><div id="recentTracks" class="track-list"><div class="empty">Warte auf laut.fm …</div></div></div>
+        </div>
+      </div>
+      <div class="panel station-schedule-panel"><div class="panel-title">LAUT.FM SENDUNGSPROGRAMM</div><div id="lautSchedule" class="schedule-list"><div class="empty">Sendeplan wird geladen …</div></div></div>
+      <div class="station-actions"><a href="https://laut.fm/recklessrecords" target="_blank" rel="noreferrer">SENDERSEITE ÖFFNEN ↗</a><a href="https://radioadmin.laut.fm/" target="_blank" rel="noreferrer">LAUT.FM RADIOADMIN ↗</a><a href="https://docs.api.laut.fm/" target="_blank" rel="noreferrer">API-DOKUMENTATION ↗</a></div>
+      <p class="muted tiny">Hinweis: Diese Ansicht nutzt die öffentliche laut.fm-API. Sie zeigt Senderinformationen, aktuellen Titel, Hörer, letzte Titel und Sendeplan. Änderungen an Playlists, Uploads oder der Sendersteuerung werden nicht über diese öffentliche API vorgenommen.</p>
+    </section>
+    <section class="page" id="shows">
+      <div class="eyebrow">BROADCAST CONTROL / TIMELINE SCHEDULER</div><h1>SHOW <span>PLANNER</span></h1><p class="sub">Grafischer Sendeplan mit Zeitachse, Programmblöcken und Blockdetails.</p>
+      <div class="planner-toolbar"><div><small>AKTIVER SENDEPLAN</small><strong>RECKLESS RECORDS · LIVE PROGRAMM</strong></div><div class="toolbar-actions"><button class="ghost" id="todayPlan">HEUTE</button><button class="ghost" id="testPlan">▶ TEST STARTEN</button><button class="glowbtn" id="livePlan">● LIVE-MODUS</button></div></div>
+      <div class="broadcast-layout">
+        <aside class="block-library panel">
+          <div class="panel-title">PROGRAMM-BLÖCKE</div>
+          <div class="block-tool" draggable="true" data-type="Moderation"><b class="dot orange"></b> Moderation <small>HOST</small></div>
+          <div class="block-tool" draggable="true" data-type="Song"><b class="dot green"></b> Song <small>MUSIC</small></div>
+          <div class="block-tool" draggable="true" data-type="Werbung"><b class="dot yellow"></b> Werbung <small>AD</small></div>
+          <div class="block-tool" draggable="true" data-type="News"><b class="dot blue"></b> News <small>NEWS</small></div>
+          <div class="block-tool" draggable="true" data-type="Traffic"><b class="dot purple"></b> Traffic <small>INFO</small></div>
+          <div class="block-tool" draggable="true" data-type="Interview"><b class="dot pink"></b> Interview <small>GUEST</small></div>
+          <div class="panel-title subpanel-title">NEUEN BLOCK ANLEGEN</div>
+          <form id="showForm">
+            <label>BLOCK-TITEL<input id="showTitle" required placeholder="z. B. Moderation 1"></label>
+            <div class="two"><label>START<input id="showTime" type="time" value="18:00" required></label><label>DAUER<select id="showDuration"><option value="5">5 Min.</option><option value="10" selected>10 Min.</option><option value="15">15 Min.</option><option value="30">30 Min.</option><option value="60">60 Min.</option></select></label></div>
+            <label>BLOCK-TYP<select id="showType"><option>Moderation</option><option>Song</option><option>Werbung</option><option>News</option><option>Traffic</option><option>Interview</option></select></label>
+            <label>MODERATOR / NOTIZ<input id="showHost" placeholder="DJ, Gast oder Hinweis"></label>
+            <button class="glowbtn full">＋ BLOCK HINZUFÜGEN</button>
+          </form>
+        </aside>
+        <div class="timeline-panel panel">
+          <div class="timeline-head"><div><small>ZEITPLAN / TAGESÜBERSICHT</small><h2>Reckless Records Mix-Kat</h2></div><div class="timeline-tools"><button class="mini" id="prevDay">‹</button><input id="planDate" class="date-compact" type="date"><button class="mini" id="nextDay">›</button><button class="mini" id="autoArrange">AUTO-PLAN</button><button class="mini" id="exportPlan">PLAN EXPORTIEREN</button><span class="live-pill">● LOCAL PLAN</span></div></div>
+          <div class="template-bar"><select id="templateSelect"><option value="">SENDUNGS-VORLAGE WÄHLEN</option></select><button class="mini" id="saveTemplate">VORLAGE SPEICHERN</button><button class="mini" id="loadTemplate">VORLAGE LADEN</button></div>
+          <div id="scheduleWarning" class="schedule-warning" hidden></div>
+          <div class="timeline-scroll"><div class="timeline" id="timeline"><div class="timeline-hours" id="timelineHours"></div><div id="timelineBlocks" class="timeline-blocks"></div></div></div>
+          <div class="timeline-foot"><span>ZEITACHSE · 08:00–24:00</span><span id="timelineSummary">0 PROGRAMMBLÖCKE</span></div>
+        </div>
+        <aside class="block-details">
+          <div class="panel"><div class="panel-title">BLOCK DETAILS</div><div id="blockDetails" class="empty">Wähle einen Block in der Zeitachse aus, um Details zu sehen.</div></div>
+          <div class="panel"><div class="panel-title">BLOCK-STATISTIK</div><div id="blockStats"></div></div>
+          <div class="panel"><div class="panel-title">BLOCK-TYPEN</div><div class="legend"><span><i class="dot green"></i> Song</span><span><i class="dot orange"></i> Moderation</span><span><i class="dot yellow"></i> Werbung</span><span><i class="dot blue"></i> News</span><span><i class="dot purple"></i> Traffic</span><span><i class="dot pink"></i> Interview</span></div></div>
+        </aside>
+      </div>
+    </section>
+    <section class="page" id="articles">
+      <div class="eyebrow">EDITORIAL / CONTENT CREATION</div><h1>NEWS <span>ROOM</span></h1><p class="sub">Schreibe Beiträge für Reckless Records.</p>
+      <div class="editor-layout"><form id="articleForm" class="panel"><div class="panel-title">＋ ARTIKEL-EDITOR</div><label>ÜBERSCHRIFT<input id="articleTitle" required placeholder="Titel deines Artikels"></label><div class="two"><label>KATEGORIE<select id="articleCategory"><option>News</option><option>Events</option><option>Musik</option><option>Community</option><option>Ankündigung</option></select></label><label>AUTOR<input id="articleAuthor" placeholder="Redaktion"></label></div><label>KURZBESCHREIBUNG<input id="articleExcerpt" placeholder="Kurzer Teaser für die Website"></label><label>ARTIKELTEXT<textarea id="articleBody" rows="12" required placeholder="Schreibe deinen Artikel ..."></textarea></label><div class="row"><button class="glowbtn">ENTWURF SPEICHERN</button><button type="button" class="ghost" id="clearArticle">LEEREN</button></div></form><div class="panel"><div class="panel-title">▤ GESPEICHERTE ARTIKEL</div><div id="articleList" class="itemlist"></div></div></div>
+    </section>
+    <section class="page" id="media">
+      <div class="eyebrow">ASSET LIBRARY / MEDIA</div><h1>MEDIA <span>MANAGER</span></h1><p class="sub">Verwalte Bildmaterial für Shows und Artikel.</p>
+      <div class="panel"><div class="panel-title">▧ LOKALE MEDIEN</div><p class="muted">In dieser ersten Version kannst du Bilddateien auswählen und lokal als Arbeitsmaterial ablegen. Die Übertragung in Base44 wird mit der Publishing-Schnittstelle ergänzt.</p><input id="mediaFiles" type="file" accept="image/*" multiple><div id="mediaList" class="media-grid"></div></div>
+    </section>
+    <section class="page" id="production">
+      <div class="eyebrow">STUDIO OPERATIONS / SHOW PREPARATION</div><h1>PRODUCTION <span>DESK</span></h1><p class="sub">Checklisten, Sendungsvorbereitung, Ablaufnotizen und Aufgaben für einen sauberen Sendebetrieb.</p>
+      <div class="production-grid">
+        <div class="panel"><div class="panel-title">SENDUNGSCHECKLISTE</div><p class="muted tiny">Abhaken, was vor einer Sendung erledigt ist. Der Status wird lokal gespeichert.</p><div id="productionChecklist" class="checklist"></div><div class="row"><button class="mini" id="resetChecklist">CHECKLISTE ZURÜCKSETZEN</button><button class="mini" id="saveChecklist">STATUS SPEICHERN</button></div></div>
+        <div class="panel"><div class="panel-title">PRODUKTIONS-AUFGABEN</div><form id="taskForm"><label>AUFGABE<input id="taskTitle" required placeholder="z. B. Intro für Freitag vorbereiten"></label><div class="two"><label>FÄLLIG AM<input id="taskDue" type="date"></label><label>PRIORITÄT<select id="taskPriority"><option>Normal</option><option>Hoch</option><option>Dringend</option></select></label></div><button class="glowbtn full">＋ AUFGABE ANLEGEN</button></form><div id="taskList" class="itemlist"></div></div>
+        <div class="panel"><div class="panel-title">SENDUNGSNOTIZEN / RUN OF SHOW</div><label>SENDUNG<select id="runShowSelect"></select></label><label>ABLAUF / MODERATIONSTEXT<textarea id="runShowNotes" rows="10" placeholder="Intro, Begrüßung, Themen, Übergänge, Outro …"></textarea></label><button class="glowbtn full" id="saveRunNotes">NOTIZEN SPEICHERN</button><div id="runStatus" class="statusline">BEREIT</div></div>
+      </div>
+    </section>
+    <section class="page" id="promo">
+      <div class="eyebrow">AUDIENCE DEVELOPMENT / PROMOTION</div><h1>PROMO <span>STUDIO</span></h1><p class="sub">Social-Media-Posts, Kampagnen und Community-Aktionen für Reckless Records vorbereiten.</p>
+      <div class="promo-grid">
+        <form class="panel" id="promoForm"><div class="panel-title">KAMPAGNE / POST ENTWERFEN</div><label>KAMPAGNENNAME<input id="promoName" required placeholder="z. B. Friday Night Mix"></label><div class="two"><label>KANAL<select id="promoChannel"><option>Instagram</option><option>Facebook</option><option>Discord</option><option>Website</option><option>TikTok</option></select></label><label>VERÖFFENTLICHUNG<input id="promoDate" type="datetime-local"></label></div><label>TEXT / CAPTION<textarea id="promoText" rows="8" required placeholder="Schreibe deinen Ankündigungstext …"></textarea></label><button class="glowbtn full">KAMPAGNE SPEICHERN</button></form>
+        <div class="panel"><div class="panel-title">GEPLANTE KAMPAGNEN</div><div id="promoList" class="itemlist"></div></div>
+      </div>
+    </section>
+    <section class="page" id="publish">
+      <div class="eyebrow">DEPLOYMENT / BASE44 BRIDGE</div><h1>DIRECT <span>PUBLISH</span></h1><p class="sub">Richte die sichere Verbindung zu deiner Reckless-Records-Website ein.</p>
+      <div class="notice">⚠ Die Website-Verbindung ist noch nicht aktiviert. Bitte trage hier die von Base44 bereitgestellte API-/Backend-URL ein. Ohne diese Angaben werden Inhalte nicht veröffentlicht.</div>
+      <div class="editor-layout"><form id="settingsForm" class="panel"><div class="panel-title">⚙ BASE44 CONNECTION</div><label>BASE44 APP-ID<input id="settingsAppId" placeholder="App-ID deiner Reckless-Records-App"></label><label>BASE44 BACKEND-FUNCTION<input id="functionName" value="studioPublish" placeholder="studioPublish"></label><label>WEBSITE-URL<input id="siteUrl" type="url" value="https://recklessrecords.base44.app"></label><button class="glowbtn full">VERBINDUNGSDATEN SPEICHERN</button><p class="muted tiny">Die Website-Veröffentlichung läuft über deine angemeldete Base44-Sitzung und eine serverseitig geprüfte Backend-Funktion. Kein Master-Key in der Desktop-App.</p></form><div class="panel"><div class="panel-title">➤ INHALTE SENDEN</div><label>INHALTSTYP<select id="publishType"><option value="article">Artikel</option><option value="show">Show</option></select></label><label>GESPEICHERTER INHALT<select id="publishItem"></select></label><button class="glowbtn full" id="publishButton">JETZT VERÖFFENTLICHEN ↗</button><div id="publishStatus" class="statusline">WARTET AUF KONFIGURATION</div></div></div>
+    </section>
+  </main>
+</div>
+<footer><span>RECKLESS RECORDS STUDIO <b id="appVersion">VERSION WIRD GELADEN</b></span><span id="updateStatus">UPDATER BEREIT</span><span>BUILT FOR THE COMMUNITY <i>●</i></span></footer>
+<script type="module" src="/app.js"></script>
+</body></html>
