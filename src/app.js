@@ -1,0 +1,330 @@
+import { createClient } from "@base44/sdk";
+const $ = id => document.getElementById(id);
+const read = k => JSON.parse(localStorage.getItem(k) || "[]");
+const write = (k,v) => localStorage.setItem(k, JSON.stringify(v));
+let shows = read("rr_shows"), articles = read("rr_articles");
+const todayISO = () => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
+let selectedDate = todayISO();
+shows = shows.map(s => ({...s, date:s.date || selectedDate, duration:Number(s.duration||10)}));
+write("rr_shows",shows);
+let templates = read("rr_templates");
+function page(p){document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===p));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===p));render();if(p==="station")refreshStation();if(p==="lautadmin")initLautAdmin();if(p==="production")renderProduction();if(p==="promo")renderPromos();}
+document.querySelectorAll(".nav").forEach(b=>b.onclick=()=>page(b.dataset.page));
+document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>page(b.dataset.go));
+function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+let base44 = null;
+function setLoginStatus(message, bad=false){const el=$("loginStatus");if(el){el.textContent=message;el.classList.toggle("error",bad);}}
+function revealWorkspace(user){$("loginGate").classList.add("login-hidden");$("signedInUser").textContent=(user.full_name||user.email||"BASE44 USER").toUpperCase();document.querySelector(".shell").classList.remove("auth-locked");document.querySelector("footer").classList.remove("auth-locked");}
+async function createBase44Client(appId){base44=createClient({appId});return base44;}
+$("loginAppId").value=localStorage.getItem("rr_app_id")||"";
+$("settingsAppId").value=localStorage.getItem("rr_app_id")||"";
+$("loginForm").onsubmit=async e=>{
+ e.preventDefault();const appId=$("loginAppId").value.trim(),email=$("loginEmail").value.trim(),password=$("loginPassword").value;
+ if(!appId){setLoginStatus("Bitte die Base44 App-ID eintragen.",true);return;}
+ const btn=$("loginButton");btn.disabled=true;btn.textContent="ANMELDUNG LÄUFT …";setLoginStatus("VERBINDE MIT BASE44 …");
+ try{await createBase44Client(appId);const result=await base44.auth.loginViaEmailPassword(email,password);localStorage.setItem("rr_app_id",appId);$("settingsAppId").value=appId;revealWorkspace(result.user);$("loginPassword").value="";setLoginStatus("ANGEMELDET");}
+ catch(err){setLoginStatus(err.status===401?"E-Mail oder Passwort ist nicht korrekt.":err.status===403?"Dein Konto muss eventuell erst per E-Mail bestätigt werden.":(err.message||"Anmeldung fehlgeschlagen."),true);}
+ finally{btn.disabled=false;btn.textContent="SICHER ANMELDEN ↗";}
+};
+$("googleLoginButton")?.addEventListener("click", async()=>{
+ const appId=$("loginAppId").value.trim();
+ if(!appId){setLoginStatus("Bitte zuerst die Base44 App-ID eintragen.",true);return;}
+ const btn=$("googleLoginButton");btn.disabled=true;btn.textContent="GOOGLE VERBINDUNG WIRD GEÖFFNET …";setLoginStatus("LEITE ZU GOOGLE / BASE44 WEITER …");
+ try{await createBase44Client(appId);localStorage.setItem("rr_app_id",appId);$("settingsAppId").value=appId;base44.auth.loginWithProvider("google",window.location.href);}
+ catch(err){setLoginStatus("GOOGLE LOGIN FEHLER: "+(err.message||"Anmeldung konnte nicht gestartet werden."),true);btn.disabled=false;btn.textContent="GOOGLE LOGIN ↗";}
+});
+$("logoutButton").onclick=()=>{if(base44){base44.auth.logout("https://recklessrecords.base44.app");}else{localStorage.removeItem("rr_app_id");location.reload();}};
+async function restoreBase44Session(){
+ const appId=localStorage.getItem("rr_app_id");if(!appId)return;
+ try{await createBase44Client(appId);const user=await base44.auth.me();if(user)revealWorkspace(user);}
+ catch(_){setLoginStatus("Bitte erneut mit deinem Base44-Konto anmelden.",true);}
+}
+restoreBase44Session();
+
+
+// ---- laut.fm public station monitor (read-only API) ----
+const STATION="recklessrecords";
+const LAUT_API="https://api.laut.fm";
+let stationRefreshBusy=false;
+async function lautGet(path){
+ const response=await fetch(`${LAUT_API}${path}`,{headers:{Accept:"application/json"}});
+ if(!response.ok)throw new Error(`laut.fm API ${response.status}`);
+ return response.json();
+}
+function valueOf(obj,keys,fallback="—"){for(const k of keys){if(obj&&obj[k]!==undefined&&obj[k]!==null&&obj[k]!=="")return obj[k];}return fallback;}
+function asList(data){if(Array.isArray(data))return data;if(Array.isArray(data?.items))return data.items;if(Array.isArray(data?.songs))return data.songs;if(Array.isArray(data?.schedule))return data.schedule;return data?[data]:[];}
+function trackName(t){return valueOf(t,["title","name","track_title"],"Unbekannter Titel");}
+function trackArtist(t){const artist=t?.artist;return typeof artist==="string"?artist:valueOf(artist,["name"],valueOf(t,["artist_name","performer"],"Unbekannter Interpret"));}
+function renderRecentTracks(data){
+ const rows=asList(data).slice(0,8);
+ $("recentTracks").innerHTML=rows.length?rows.map((t,i)=>`<div class="track-row"><span class="track-index">${String(i+1).padStart(2,"0")}</span><div><b>${esc(trackName(t))}</b><small>${esc(trackArtist(t))}</small></div><time>${esc(valueOf(t,["started_at","time","played_at"],""))}</time></div>`).join(""):'<div class="empty">Keine Titelinformationen verfügbar.</div>';
+}
+function renderLautSchedule(data){
+ const rows=asList(data);
+ $("lautSchedule").innerHTML=rows.length?rows.slice(0,12).map(x=>`<div class="schedule-row"><time>${esc(valueOf(x,["start","starts_at","time","from"],""))}</time><div><b>${esc(valueOf(x,["name","title","playlist","show"],"Programm"))}</b><small>${esc(valueOf(x,["end","ends_at","to","description"],"laut.fm Sendeplan"))}</small></div></div>`).join(""):'<div class="empty">Der öffentliche Sendeplan liefert aktuell keine Einträge.</div>';
+}
+async function refreshStation(){
+ if(stationRefreshBusy)return;stationRefreshBusy=true;
+ $("stationApiStatus").textContent="API-ABFRAGE LÄUFT …";
+ try{
+  const [info,current,listeners,last,schedule]=await Promise.all([
+   lautGet(`/station/${STATION}`),lautGet(`/station/${STATION}/current_song`),
+   lautGet(`/station/${STATION}/listeners`),lautGet(`/station/${STATION}/last_songs`),
+   lautGet(`/station/${STATION}/schedule`)
+  ]);
+  const cur=Array.isArray(current)?current[0]:current;
+  $("currentTrack").textContent=trackName(cur);
+  $("currentArtist").textContent=trackArtist(cur);
+  const listenerValue=typeof listeners==="number"?listeners:valueOf(listeners,["listeners","count","current_listeners"],"—");
+  $("stationListeners").textContent=listenerValue;$("dashboardListeners").textContent=listenerValue;
+  const stationName=valueOf(info,["name","display_name"],"RECKLESSRECORDS");
+  $("stationPlaylist").textContent=valueOf(cur,["playlist","playlist_name","show"],stationName);
+  $("stationLiveState").textContent="API OK";$("dashboardStreamState").textContent="API OK";
+  $("stationUpdated").textContent=new Date().toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"});
+  $("stationApiStatus").textContent="VERBUNDEN · ÖFFENTLICHE LAUT.FM API";
+  $("dashboardTrack").textContent=trackName(cur)+" — "+trackArtist(cur);
+  renderRecentTracks(last);renderLautSchedule(schedule);
+ }catch(err){
+  $("stationApiStatus").textContent="API NICHT ERREICHBAR · "+err.message;
+  $("stationLiveState").textContent="UNBEKANNT";$("dashboardStreamState").textContent="OFFLINE?";
+  $("currentTrack").textContent="Live-Daten nicht verfügbar";$("currentArtist").textContent="Bitte Verbindung prüfen";
+  $("recentTracks").innerHTML='<div class="empty">laut.fm API derzeit nicht erreichbar. Der Stream kann unabhängig davon verfügbar sein.</div>';
+  $("lautSchedule").innerHTML='<div class="empty">Sendeplan konnte nicht geladen werden.</div>';
+ }finally{stationRefreshBusy=false;}
+}
+$("refreshStation")?.addEventListener("click",refreshStation);
+$("streamToggle")?.addEventListener("click",async()=>{
+ const audio=$("stationAudio"),btn=$("streamToggle");
+ if(audio.paused){try{await audio.play();btn.textContent="Ⅱ STREAM PAUSIEREN";$("audioState").textContent="STREAM WIRD ABGESPIELT";}catch(e){$("audioState").textContent="STREAM KONNTE NICHT GESTARTET WERDEN";}}
+ else{audio.pause();btn.textContent="▶ STREAM HÖREN";$("audioState").textContent="PLAYER PAUSIERT";}
+});
+$("stationAudio")?.addEventListener("error",()=>{$("audioState").textContent="STREAM NICHT ERREICHBAR";});
+setInterval(()=>{if(document.visibilityState==="visible")refreshStation();},60000);
+
+// ---- production checklists, tasks and show rundown ----
+const defaultChecklist=["Stream und Audioausgabe prüfen","Mikrofon und Kopfhörer testen","Sendungsablauf / Moderationstexte vorbereiten","Playlist / Musikrotation kontrollieren","News und Ankündigungen prüfen","Intro, Jingles und Trenner bereitlegen","Social-Media-Ankündigung vorbereiten","Nach der Sendung Notizen und Follow-ups sichern"];
+let checklist=JSON.parse(localStorage.getItem("rr_checklist")||"null")||defaultChecklist.map((label,i)=>({label,done:false,id:i}));
+let tasks=read("rr_tasks"),runNotes=JSON.parse(localStorage.getItem("rr_run_notes")||"{}");
+function saveChecklist(){write("rr_checklist",checklist);}
+function renderProduction(){
+ $("productionChecklist").innerHTML=checklist.map((c,i)=>`<label class="check-row"><input type="checkbox" data-check="${i}" ${c.done?"checked":""}><span>${esc(c.label)}</span></label>`).join("");
+ document.querySelectorAll("[data-check]").forEach(el=>el.onchange=()=>{checklist[Number(el.dataset.check)].done=el.checked;saveChecklist();});
+ $("taskList").innerHTML=tasks.length?tasks.map((t,i)=>`<div class="item task-item"><label><input type="checkbox" data-task="${i}" ${t.done?"checked":""}><span><b>${esc(t.title)}</b><small>${esc(t.due||"Kein Fälligkeitsdatum")} · ${esc(t.priority)}</small></span></label><button class="mini" data-task-delete="${i}">LÖSCHEN</button></div>`).join(""):'<div class="empty">Noch keine Produktionsaufgaben.</div>';
+ document.querySelectorAll("[data-task]").forEach(el=>el.onchange=()=>{tasks[Number(el.dataset.task)].done=el.checked;write("rr_tasks",tasks);});
+ document.querySelectorAll("[data-task-delete]").forEach(el=>el.onclick=()=>{tasks.splice(Number(el.dataset.taskDelete),1);write("rr_tasks",tasks);renderProduction();});
+ const sel=$("runShowSelect"),previous=sel.value;sel.innerHTML=shows.map((s,i)=>`<option value="${i}">${esc(s.date)} · ${esc(s.time)} · ${esc(s.title)}</option>`).join("")||'<option value="">Noch keine Shows</option>';if(previous)sel.value=previous;
+ $("runShowNotes").value=runNotes[sel.value]||"";
+}
+$("taskForm")?.addEventListener("submit",e=>{e.preventDefault();tasks.push({title:$("taskTitle").value,due:$("taskDue").value,priority:$("taskPriority").value,done:false,created:Date.now()});write("rr_tasks",tasks);e.target.reset();renderProduction();});
+$("resetChecklist")?.addEventListener("click",()=>{checklist=defaultChecklist.map((label,i)=>({label,done:false,id:i}));saveChecklist();renderProduction();});
+$("saveChecklist")?.addEventListener("click",()=>{saveChecklist();$("runStatus").textContent="CHECKLISTE GESPEICHERT";});
+$("runShowSelect")?.addEventListener("change",()=>{$("runShowNotes").value=runNotes[$("runShowSelect").value]||"";});
+$("saveRunNotes")?.addEventListener("click",()=>{const id=$("runShowSelect").value;if(id==="")return;$("runStatus").textContent="NOTIZEN GESPEICHERT";runNotes[id]=$("runShowNotes").value;localStorage.setItem("rr_run_notes",JSON.stringify(runNotes));});
+
+// ---- promo planner ----
+let promos=read("rr_promos");
+function renderPromos(){
+ $("promoList").innerHTML=promos.length?promos.slice().reverse().map((p,rev)=>{const i=promos.length-1-rev;return `<div class="item"><strong>${esc(p.name)}</strong><small>${esc(p.channel)} · ${esc(p.date||"Termin offen")}</small><p>${esc(p.text)}</p><div class="item-actions"><button class="mini" data-copy-promo="${i}">TEXT KOPIEREN</button><button class="mini" data-delete-promo="${i}">LÖSCHEN</button></div></div>`}).join(""):'<div class="empty">Noch keine Kampagnen geplant.</div>';
+ document.querySelectorAll("[data-copy-promo]").forEach(b=>b.onclick=()=>navigator.clipboard?.writeText(promos[Number(b.dataset.copyPromo)].text));
+ document.querySelectorAll("[data-delete-promo]").forEach(b=>b.onclick=()=>{promos.splice(Number(b.dataset.deletePromo),1);write("rr_promos",promos);renderPromos();});
+}
+$("promoForm")?.addEventListener("submit",e=>{e.preventDefault();promos.push({name:$("promoName").value,channel:$("promoChannel").value,date:$("promoDate").value,text:$("promoText").value,created:Date.now()});write("rr_promos",promos);e.target.reset();renderPromos();});
+
+async function openWebsiteAdmin(){
+ const status=$("websiteOpenStatus");
+ if(status)status.textContent="ÖFFNE RECKLESS RECORDS WEBSITE …";
+ try{
+  const result=await window.studioInfo?.openWebsite?.();
+  if(!result?.ok)throw new Error("Website-Fenster konnte nicht geöffnet werden.");
+  if(status)status.textContent="WEBSITE-FENSTER GEÖFFNET · BASE44 LOGIN BEI BEDARF DURCHFÜHREN";
+ }catch(err){if(status)status.textContent="FEHLER: "+(err.message||"Website konnte nicht geöffnet werden.");}
+}
+$("openWebsiteButton")?.addEventListener("click",openWebsiteAdmin);
+document.querySelectorAll("[data-open-website]").forEach(b=>b.addEventListener("click",openWebsiteAdmin));
+
+// ---- Authenticated laut.fm Radioadmin control center ----
+const laut=window.studioInfo?.laut;
+let lautStations=[],lautUsers=[],lautPlaylists=[],selectedLautPlaylist=null,selectedLautDetail=null;
+const lautStationId=()=>Number($("lautStationSelect")?.value||0);
+const lautStatus=(id,msg)=>{const el=$(id);if(el)el.textContent=msg;};
+function lautErr(e){return e?.message||"Unbekannter laut.fm Fehler";}
+async function initLautAdmin(){
+ if(!laut)return;
+ try{
+  const state=await laut.tokenStatus();
+  $("lautConnectionState").textContent=state.configured?"TOKEN GESPEICHERT":"NICHT VERBUNDEN";
+  $("lautConnectionHint").textContent=state.configured?"Token ist lokal verschlüsselt gespeichert.":"Bitte Radioadmin-Token hinterlegen.";
+  if(state.configured)await loadLautStations();
+ }catch(e){lautStatus("lautApiStatus","FEHLER: "+lautErr(e));}
+}
+$("lautTokenSetup")?.addEventListener("click",()=>$("lautTokenPanel").classList.toggle("hidden"));
+$("lautSaveToken")?.addEventListener("click",async()=>{
+ try{await laut.saveToken($("lautTokenInput").value);$("lautTokenInput").value="";lautStatus("lautTokenStatus","TOKEN VERSCHLÜSSELT GESPEICHERT");await initLautAdmin();}
+ catch(e){lautStatus("lautTokenStatus","FEHLER: "+lautErr(e));}
+});
+$("lautForgetToken")?.addEventListener("click",async()=>{
+ if(!confirm("Gespeicherten laut.fm Token von diesem PC löschen?"))return;
+ await laut.clearToken();lautStations=[];$("lautStationSelect").innerHTML='<option value="">Nicht verbunden</option>';
+ lautStatus("lautTokenStatus","TOKEN GELÖSCHT");await initLautAdmin();
+});
+async function loadLautStations(){
+ try{
+  lautStatus("lautApiStatus","LADE DEINE LAUT.FM SENDER …");
+  const data=await laut.stations();lautStations=Array.isArray(data)?data:(data?.stations||[]);
+  $("lautStationSelect").innerHTML=lautStations.map(st=>`<option value="${Number(st.id)}">${esc(st.name||("Station "+st.id))} · ID ${Number(st.id)}</option>`).join("")||'<option value="">Keine Sender gefunden</option>';
+  if(lautStations.length){lautStatus("lautApiStatus",`${lautStations.length} SENDER GEFUNDEN`);await loadLautAdminData();}
+  else lautStatus("lautApiStatus","KEINE SENDER FÜR DIESEN TOKEN GEFUNDEN");
+ }catch(e){lautStatus("lautApiStatus","API FEHLER: "+lautErr(e));}
+}
+async function loadLautAdminData(){
+ const id=lautStationId();if(!id)return;
+ await Promise.all([loadLautUsers(),loadLautPlaylists(),loadLautSchedule()]);
+ lautStatus("lautApiStatus","LAUT.FM DATEN AKTUALISIERT");
+}
+async function loadLautUsers(){
+ try{
+  const data=await laut.users(lautStationId());lautUsers=data?.users||[];
+  $("lautUsers").innerHTML=lautUsers.length?lautUsers.map(u=>`<div class="item laut-user"><div><b>${esc([u.name,u.surname].filter(Boolean).join(" ")||u.email||("User "+u.id))}</b><small>${esc(u.email||"")} · ID ${Number(u.id)}</small></div><div class="laut-user-actions"><select data-user-role="${Number(u.id)}"><option value="dj" ${u.role==="dj"?"selected":""}>DJ</option><option value="editor" ${u.role==="editor"?"selected":""}>Editor</option><option value="owner" ${u.role==="owner"?"selected":""}>Owner</option></select><button class="mini" data-remove-user="${Number(u.id)}">ENTFERNEN</button></div></div>`).join(""):'<div class="empty">Noch keine Teammitglieder gefunden.</div>';
+  document.querySelectorAll("[data-user-role]").forEach(el=>el.onchange=async()=>{const userId=Number(el.dataset.userRole);if(!confirm("Rolle dieses Teammitglieds wirklich ändern?")){await loadLautUsers();return;}try{await laut.updateUserRole({stationId:lautStationId(),userId,role:el.value});lautStatus("lautApiStatus","DJ-ROLLE AKTUALISIERT");await loadLautUsers();}catch(e){alert(lautErr(e));await loadLautUsers();}});
+  document.querySelectorAll("[data-remove-user]").forEach(el=>el.onclick=async()=>{if(!confirm("DJ wirklich aus Reckless Records entfernen?"))return;try{await laut.removeUser({stationId:lautStationId(),userId:Number(el.dataset.removeUser)});await loadLautUsers();lautStatus("lautApiStatus","DJ ENTFERNT");}catch(e){alert(lautErr(e));}});
+ }catch(e){$("lautUsers").innerHTML=`<div class="empty">DJ-Liste konnte nicht geladen werden: ${esc(lautErr(e))}</div>`;}
+}
+$("lautInviteForm")?.addEventListener("submit",async e=>{
+ e.preventDefault();try{const result=await laut.inviteUser({stationId:lautStationId(),email:$("lautInviteEmail").value,role:$("lautInviteRole").value});lautStatus("lautInviteStatus",result?.message||"EINLADUNG AN LAUT.FM ÜBERMITTELT");$("lautInviteForm").reset();await loadLautUsers();}
+ catch(err){lautStatus("lautInviteStatus","FEHLER: "+lautErr(err));}
+});
+async function loadLautPlaylists(){
+ try{
+  const data=await laut.playlists(lautStationId());lautPlaylists=data?.playlists||[];
+  $("lautPlaylists").innerHTML=lautPlaylists.length?lautPlaylists.map(pl=>`<button class="playlist-pick ${Number(pl.id)===Number(selectedLautPlaylist)?"selected":""}" data-playlist="${Number(pl.id)}"><span><b>${esc(pl.title||("Playlist "+pl.id))}</b><small>${esc(pl.description||"")} · ${Number(pl.size||0)} Tracks</small></span><i style="background:${/^#[0-9a-fA-F]{6}$/.test(pl.color||"")?pl.color:"#ff7a24"}"></i></button>`).join(""):'<div class="empty">Keine Playlists gefunden.</div>';
+  document.querySelectorAll("[data-playlist]").forEach(el=>el.onclick=()=>{selectedLautPlaylist=Number(el.dataset.playlist);loadLautPlaylistDetail();loadLautPlaylists();});
+ }catch(e){$("lautPlaylists").innerHTML=`<div class="empty">Playlists konnten nicht geladen werden: ${esc(lautErr(e))}</div>`;}
+}
+async function loadLautPlaylistDetail(){
+ if(!selectedLautPlaylist)return;
+ try{
+  const data=await laut.playlist({stationId:lautStationId(),playlistId:selectedLautPlaylist});selectedLautDetail=data;
+  const entries=data.entries||[];
+  $("lautPlaylistDetail").innerHTML=`<div class="playlist-edit-head"><h3>${esc(data.title||"Playlist")}</h3><span>${entries.length} Einträge</span></div>
+  <div class="playlist-properties"><label>TITEL<input id="lautEditPlaylistTitle" value="${esc(data.title||"")}"></label><label>BESCHREIBUNG<input id="lautEditPlaylistDescription" value="${esc(data.description||"")}"></label><label>FARBE<input id="lautEditPlaylistColor" type="color" value="${/^#[0-9a-fA-F]{6}$/.test(data.color||"")?data.color:"#ff7a24"}"></label><label class="inline-check"><input id="lautEditPlaylistShuffle" type="checkbox" ${data.shuffled?"checked":""}> Zufällige Wiedergabe</label><button class="glowbtn full" id="lautSavePlaylist">PLAYLIST SPEICHERN</button><button class="ghost full" id="lautDeletePlaylist">PLAYLIST LÖSCHEN</button></div>
+  <div class="panel-title">TRACKS IN DIESER PLAYLIST</div><div class="itemlist">${entries.map(en=>`<div class="item track-entry"><span>Track-ID <b>${Number(en.track_id)}</b></span><button class="mini" data-remove-track="${Number(en.track_id)}">ENTFERNEN</button></div>`).join("")||'<div class="empty">Noch keine Tracks oder keine Eintragsdaten geliefert.</div>'}</div>`;
+  $("lautSavePlaylist").onclick=async()=>{try{await laut.updatePlaylist({stationId:lautStationId(),playlistId:selectedLautPlaylist,title:$("lautEditPlaylistTitle").value,description:$("lautEditPlaylistDescription").value,color:$("lautEditPlaylistColor").value,shuffled:$("lautEditPlaylistShuffle").checked});lautStatus("lautApiStatus","PLAYLIST GESPEICHERT");await loadLautPlaylists();await loadLautPlaylistDetail();}catch(e){alert(lautErr(e));}};
+  $("lautDeletePlaylist").onclick=async()=>{if(!confirm("Playlist endgültig bei laut.fm löschen?"))return;try{await laut.deletePlaylist({stationId:lautStationId(),playlistId:selectedLautPlaylist});selectedLautPlaylist=null;$("lautPlaylistDetail").textContent="Playlist gelöscht.";await loadLautPlaylists();}catch(e){alert(lautErr(e));}};
+  document.querySelectorAll("[data-remove-track]").forEach(btn=>btn.onclick=async()=>{if(!confirm("Track aus Playlist entfernen?"))return;try{await laut.removeTrack({stationId:lautStationId(),playlistId:selectedLautPlaylist,trackId:Number(btn.dataset.removeTrack)});await loadLautPlaylistDetail();await loadLautPlaylists();}catch(e){alert(lautErr(e));}});
+ }catch(e){$("lautPlaylistDetail").textContent="Fehler: "+lautErr(e);}
+}
+$("lautCreatePlaylistForm")?.addEventListener("submit",async e=>{
+ e.preventDefault();try{const data=await laut.createPlaylist({stationId:lautStationId(),title:$("lautNewPlaylistTitle").value,description:$("lautNewPlaylistDesc").value,color:$("lautNewPlaylistColor").value,shuffled:false});selectedLautPlaylist=data?.id||null;e.target.reset();await loadLautPlaylists();if(selectedLautPlaylist)await loadLautPlaylistDetail();lautStatus("lautApiStatus","PLAYLIST ERSTELLT");}catch(err){alert(lautErr(err));}
+});
+$("lautAddTrackForm")?.addEventListener("submit",async e=>{
+ e.preventDefault();if(!selectedLautPlaylist){alert("Bitte zuerst eine Playlist auswählen.");return;}try{await laut.addTrack({stationId:lautStationId(),playlistId:selectedLautPlaylist,trackId:Number($("lautTrackId").value)});$("lautTrackId").value="";await loadLautPlaylistDetail();await loadLautPlaylists();lautStatus("lautApiStatus","TRACK ZUR PLAYLIST HINZUGEFÜGT");}catch(err){alert(lautErr(err));}
+});
+async function loadLautSchedule(){
+ try{const data=await laut.schedule(lautStationId());$("lautScheduleJson").value=JSON.stringify(data,null,2);lautStatus("lautScheduleStatus","SENDEPLAN VOM LAUT.FM SERVER GELADEN");}
+ catch(e){lautStatus("lautScheduleStatus","FEHLER: "+lautErr(e));}
+}
+$("lautSaveSchedule")?.addEventListener("click",async()=>{
+ let schedule;try{schedule=JSON.parse($("lautScheduleJson").value);}catch{lautStatus("lautScheduleStatus","UNGÜLTIGES JSON – NICHT GESPEICHERT");return;}
+ if(!confirm("Den geänderten Sendeplan wirklich an laut.fm übertragen?"))return;
+ try{const entries=Array.isArray(schedule)?schedule:[schedule];for(const entry of entries){await laut.updateSchedule({stationId:lautStationId(),schedule:entry});}lautStatus("lautScheduleStatus","SENDEPLAN ERFOLGREICH AN LAUT.FM ÜBERTRAGEN");await loadLautSchedule();}
+ catch(e){lautStatus("lautScheduleStatus","FEHLER: "+lautErr(e));}
+});
+$("lautStationSelect")?.addEventListener("change",()=>{selectedLautPlaylist=null;loadLautAdminData();});
+$("lautLoadAll")?.addEventListener("click",loadLautAdminData);
+document.querySelectorAll("[data-laut-tab]").forEach(btn=>btn.addEventListener("click",()=>{
+ document.querySelectorAll("[data-laut-tab]").forEach(b=>b.classList.toggle("active",b===btn));
+ document.querySelectorAll(".laut-panel").forEach(p=>p.classList.toggle("active",p.id==="laut-"+btn.dataset.lautTab));
+}));
+
+function render(){
+ $("showCount").textContent=shows.length;$("articleCount").textContent=articles.length;
+ $("showList").innerHTML=shows.length?shows.slice().reverse().map((s,i)=>`<div class="item"><strong>${esc(s.title)}</strong><small>${esc(s.date)} · ${esc(s.time)} · ${esc(s.host||"Kein Moderator")} · ${esc(s.type)}</small><div class="item-actions"><button class="mini" onclick="deleteShow(${shows.length-1-i})">LÖSCHEN</button></div></div>`).join(""):'<div class="empty">Noch keine Shows geplant.</div>';
+ $("articleList").innerHTML=articles.length?articles.slice().reverse().map((a,i)=>`<div class="item"><strong>${esc(a.title)}</strong><small>${esc(a.category)} · ${esc(a.author||"Redaktion")} · ${new Date(a.saved).toLocaleString("de-DE")}</small><div class="item-actions"><button class="mini" onclick="editArticle(${articles.length-1-i})">BEARBEITEN</button><button class="mini" onclick="deleteArticle(${articles.length-1-i})">LÖSCHEN</button></div></div>`).join(""):'<div class="empty">Noch keine Artikel gespeichert.</div>';
+ $("publishItem").innerHTML=( $("publishType").value==="article"?articles.map((a,i)=>`<option value="${i}">${esc(a.title)}</option>`):shows.map((s,i)=>`<option value="${i}">${esc(s.title)}</option>`)).join("")||'<option value="">Keine Inhalte vorhanden</option>';
+ $("activity").innerHTML=[...articles.map(a=>({name:"Artikel: "+a.title,date:a.saved})),...shows.map(s=>({name:"Show: "+s.title,date:s.saved}))].sort((a,b)=>b.date-a.date).slice(0,8).map(x=>`<div class="item"><strong>${esc(x.name)}</strong><small>${new Date(x.date).toLocaleString("de-DE")}</small></div>`).join("")||'<div class="empty">Noch keine Aktivitäten. Lege deine erste Show oder deinen ersten Artikel an.</div>';
+ drawTimeline();
+}
+window.deleteShow=i=>{shows.splice(i,1);write("rr_shows",shows);render()};
+window.deleteArticle=i=>{articles.splice(i,1);write("rr_articles",articles);render()};
+window.editArticle=i=>{let a=articles[i];$("articleTitle").value=a.title;$("articleCategory").value=a.category;$("articleAuthor").value=a.author;$("articleExcerpt").value=a.excerpt;$("articleBody").value=a.body;articles.splice(i,1);write("rr_articles",articles);render();window.scrollTo(0,0)};
+$("showForm").onsubmit=e=>{e.preventDefault();const block={title:$("showTitle").value,time:$("showTime").value,date:selectedDate,duration:Number($("showDuration").value),host:$("showHost").value,type:$("showType").value,saved:Date.now()};
+ if(findOverlap(block,-1)){showWarning("ZEITKONFLIKT: Dieser Block überschneidet sich mit einem vorhandenen Block am "+selectedDate+". Bitte ändere Startzeit oder Dauer.");return;}
+ shows.push(block);write("rr_shows",shows);e.target.reset();$("showTime").value="18:00";render();};
+function blocksForDay(){return shows.map((s,i)=>({...s,_index:i})).filter(s=>s.date===selectedDate).sort((a,b)=>a.time.localeCompare(b.time));}
+function minutesOf(s){const [h,m]=(s.time||"18:00").split(":").map(Number);return h*60+m;}
+function findOverlap(candidate,ignoreIndex){
+ const a=minutesOf(candidate),b=a+Number(candidate.duration||10);
+ return shows.find((s,i)=>i!==ignoreIndex&&s.date===(candidate.date||selectedDate)&&a<minutesOf(s)+Number(s.duration||10)&&b>minutesOf(s));
+}
+function showWarning(msg){const w=$("scheduleWarning");w.hidden=false;w.textContent=msg;}
+function clearWarning(){const w=$("scheduleWarning");w.hidden=true;w.textContent="";}
+function drawTimeline(){
+ const hours=$("timelineHours"); if(!hours)return;
+ document.querySelectorAll(".block-tool").forEach(tool=>{tool.ondragstart=e=>{e.dataTransfer.setData("text/plain","new:"+tool.dataset.type);e.dataTransfer.effectAllowed="copy";};});
+
+ $("planDate").value=selectedDate;
+ hours.innerHTML=Array.from({length:17},(_,i)=>`<span>${String(i+8).padStart(2,"0")}:00</span>`).join("");
+ const blocks=$("timelineBlocks"), day=blocksForDay();
+ const colors={Song:"song",Moderation:"moderation",Werbung:"werbung",News:"news",Traffic:"traffic",Interview:"interview"};
+ blocks.innerHTML=day.map((s,row)=>{const mins=minutesOf(s)-8*60;const left=Math.max(0,Math.min(100,mins/960*100));const width=Math.max(2,(Number(s.duration||10)/960)*100);const top=8+row*43;return `<button draggable="true" class="time-block ${colors[s.type]||"song"}" data-block="${s._index}" style="left:${left}%;width:${width}%;top:${top}px" title="${esc(s.title)} · ${esc(s.time)}"><span>${esc(s.title)} · ${esc(s.time)}</span><i class="resize-handle" title="Dauer ziehen"></i></button>`}).join("");
+ $("timelineBlocks").style.height=Math.max(620,day.length*43+50)+"px";
+ $("timelineSummary").textContent=day.length+" PROGRAMMBLÖCKE · "+new Date(selectedDate+"T12:00:00").toLocaleDateString("de-DE");
+ $("blockStats").innerHTML=["Song","Moderation","Werbung","News","Traffic","Interview"].map(t=>`<div class="statline"><span>${t}</span><b>${day.filter(x=>x.type===t).length}</b></div>`).join("");
+ blocks.querySelectorAll("[data-block]").forEach(b=>{
+  b.addEventListener("dragstart",e=>{e.dataTransfer.setData("text/plain","existing:"+b.dataset.block);e.dataTransfer.effectAllowed="move";});
+  const handle=b.querySelector(".resize-handle");handle?.addEventListener("pointerdown",e=>{e.preventDefault();e.stopPropagation();const index=Number(b.dataset.block),item=shows[index],startX=e.clientX,startDuration=Number(item.duration||10),timelineWidth=blocks.getBoundingClientRect().width;handle.setPointerCapture(e.pointerId);const move=ev=>{const delta=Math.round(((ev.clientX-startX)/timelineWidth*960)/5)*5;const next=Math.max(5,Math.min(360,startDuration+delta));b.style.width=Math.max(2,next/960*100)+"%";};const up=ev=>{handle.removeEventListener("pointermove",move);handle.removeEventListener("pointerup",up);const delta=Math.round(((ev.clientX-startX)/timelineWidth*960)/5)*5;const proposed={...item,duration:Math.max(5,Math.min(360,startDuration+delta))};const conflict=findOverlap(proposed,index);if(conflict){showWarning("DAUER NICHT GEÄNDERT: Überschneidung mit „"+conflict.title+"“.");}else{item.duration=proposed.duration;write("rr_shows",shows);clearWarning();render();}};handle.addEventListener("pointermove",move);handle.addEventListener("pointerup",up,{once:true});});
+  b.onclick=()=>{const index=Number(b.dataset.block),s=shows[index];blocks.querySelectorAll(".time-block").forEach(x=>x.classList.remove("selected"));b.classList.add("selected");$("blockDetails").innerHTML=`<div class="detail-label">AUSGEWÄHLTER BLOCK</div><div class="detail-value"><b>${esc(s.title)}</b></div><div class="detail-label">TYP</div><div class="detail-value">${esc(s.type)}</div><div class="detail-label">DATUM / START</div><div class="detail-value">${esc(s.date)} · ${esc(s.time)}</div><div class="detail-label">MODERATOR / NOTIZ</div><div class="detail-value">${esc(s.host||"—")}</div><div class="detail-label">DAUER ÄNDERN</div><select id="detailDuration"><option value="5">5 Minuten</option><option value="10">10 Minuten</option><option value="15">15 Minuten</option><option value="30">30 Minuten</option><option value="45">45 Minuten</option><option value="60">60 Minuten</option></select><button class="mini" id="saveDuration">DAUER SPEICHERN</button> <button class="danger-mini" onclick="deleteShow(${index})">BLOCK ENTFERNEN</button>`;
+   const d=$("detailDuration");d.value=String(s.duration||10);$("saveDuration").onclick=()=>{const proposed={...s,duration:Number(d.value)};const overlap=findOverlap(proposed,index);if(overlap){showWarning("ZEITKONFLIKT mit „"+overlap.title+"“ – Dauer wurde nicht geändert.");return;}s.duration=proposed.duration;write("rr_shows",shows);clearWarning();render();};
+  };
+ });
+ blocks.ondragover=e=>{e.preventDefault();e.dataTransfer.dropEffect="move";};
+ blocks.ondrop=e=>{e.preventDefault();const payload=e.dataTransfer.getData("text/plain");const rect=blocks.getBoundingClientRect();const pct=Math.max(0,Math.min(.999,(e.clientX-rect.left)/rect.width));let mins=Math.round((pct*960)/5)*5;let total=8*60+mins;const time=String(Math.floor(total/60)).padStart(2,"0")+":"+String(total%60).padStart(2,"0");
+ if(payload.startsWith("new:")){const type=payload.slice(4),block={title:type+" "+(blocksForDay().filter(x=>x.type===type).length+1),type,time,date:selectedDate,duration:10,host:"",saved:Date.now()};const conflict=findOverlap(block,-1);if(conflict){showWarning("BLOCK NICHT EINGEFÜGT: Überschneidung mit „"+conflict.title+"“.");return;}shows.push(block);write("rr_shows",shows);clearWarning();render();return;}
+ if(payload.startsWith("existing:")){const i=Number(payload.slice(9));if(!Number.isInteger(i)||!shows[i]||shows[i].date!==selectedDate)return;const proposed={...shows[i],time};const overlap=findOverlap(proposed,i);if(overlap){showWarning("VERSCHIEBEN NICHT MÖGLICH: Überschneidung mit „"+overlap.title+"“.");return;}shows[i].time=time;write("rr_shows",shows);clearWarning();render();}};
+}
+
+$("todayPlan")?.addEventListener("click",()=>{ $("blockDetails").textContent="Tagesplan · lokale Planung";});
+$("testPlan")?.addEventListener("click",()=>{ $("blockDetails").textContent="TESTMODUS · Zeitplan lokal geprüft. Es wurde nichts live geschaltet.";});
+$("livePlan")?.addEventListener("click",()=>{ $("blockDetails").textContent="LIVE-MODUS ist noch nicht mit Base44 / deiner Radiosteuerung verbunden.";});
+
+
+function changePlanDay(delta){const d=new Date(selectedDate+"T12:00:00");d.setDate(d.getDate()+delta);selectedDate=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;clearWarning();render();}
+$("planDate")?.addEventListener("change",e=>{if(e.target.value){selectedDate=e.target.value;clearWarning();render();}});
+$("prevDay")?.addEventListener("click",()=>changePlanDay(-1));
+$("nextDay")?.addEventListener("click",()=>changePlanDay(1));
+$("autoArrange")?.addEventListener("click",()=>{let cursor=18*60;const day=blocksForDay();if(day.reduce((sum,s)=>sum+Number(s.duration||10),0)>360){showWarning("AUTO-PLAN ÜBERSCHREITET 24:00. Ab 18:00 stehen maximal 6 Stunden zur Verfügung.");return;}day.forEach(s=>{const time=String(Math.floor(cursor/60)%24).padStart(2,"0")+":"+String(cursor%60).padStart(2,"0");shows[s._index].time=time;cursor+=Number(s.duration||10);});write("rr_shows",shows);clearWarning();render();$("blockDetails").textContent="AUTO-PLAN FERTIG · Blöcke dieses Tages wurden ab 18:00 lückenlos angeordnet.";});
+function refreshTemplates(){const sel=$("templateSelect");if(!sel)return;sel.innerHTML='<option value="">SENDUNGS-VORLAGE WÄHLEN</option>'+templates.map((t,i)=>`<option value="${i}">${esc(t.name)}</option>`).join("");}
+$("saveTemplate")?.addEventListener("click",()=>{const day=blocksForDay();if(!day.length){showWarning("Dieser Tag enthält noch keine Blöcke zum Speichern.");return;}const name=prompt("Name der Sendungs-Vorlage:");if(!name)return;templates.push({name,blocks:day.map(({title,time,duration,host,type})=>({title,time,duration,host,type}))});write("rr_templates",templates);refreshTemplates();$("templateSelect").value=String(templates.length-1);clearWarning();});
+$("loadTemplate")?.addEventListener("click",()=>{const idx=Number($("templateSelect").value);if(!Number.isInteger(idx)||!templates[idx]){showWarning("Bitte zuerst eine Vorlage auswählen.");return;}const tpl=templates[idx];const existing=shows.filter(s=>s.date===selectedDate);if(existing.length&&!confirm("Die vorhandenen Blöcke dieses Tages durch die Vorlage ersetzen?"))return;shows=shows.filter(s=>s.date!==selectedDate);const proposed=tpl.blocks.map(b=>({...b,date:selectedDate,saved:Date.now()}));for(let i=0;i<proposed.length;i++){const conflict=proposed.slice(0,i).find(x=>minutesOf(proposed[i])<minutesOf(x)+Number(x.duration||10)&&minutesOf(proposed[i])+Number(proposed[i].duration||10)>minutesOf(x));if(conflict){showWarning("Die Vorlage enthält Zeitüberschneidungen und wurde nicht geladen.");return;}}shows.push(...proposed);write("rr_shows",shows);clearWarning();render();});
+refreshTemplates();
+$("articleForm").onsubmit=e=>{e.preventDefault();articles.push({title:$("articleTitle").value,category:$("articleCategory").value,author:$("articleAuthor").value,excerpt:$("articleExcerpt").value,body:$("articleBody").value,saved:Date.now()});write("rr_articles",articles);e.target.reset();render();};
+$("clearArticle").onclick=()=>$("articleForm").reset();
+$("publishType").onchange=render;
+$("settingsForm").onsubmit=e=>{e.preventDefault();localStorage.setItem("rr_app_id",$("settingsAppId").value.trim());localStorage.setItem("rr_function_name",$("functionName").value.trim()||"studioPublish");localStorage.setItem("rr_site",$("siteUrl").value);$("publishStatus").textContent="BASE44-FUNKTION GESPEICHERT · USERLOGIN WIRD VERWENDET";};
+$("functionName").value=localStorage.getItem("rr_function_name")||"studioPublish";$("siteUrl").value=localStorage.getItem("rr_site")||"https://recklessrecords.base44.app";
+$("publishButton").onclick=async()=>{const functionName=$("functionName").value.trim()||"studioPublish",type=$("publishType").value,idx=Number($("publishItem").value),item=(type==="article"?articles:shows)[idx];if(!base44){$("publishStatus").textContent="BITTE ZUERST MIT DEINEM BASE44-USERLOGIN ANMELDEN";return;}if(!item){$("publishStatus").textContent="KEIN INHALT AUSGEWÄHLT";return;}if(!confirm("Inhalt über die angemeldete Base44-Sitzung veröffentlichen?"))return;try{$("publishStatus").textContent="SENDE AN BASE44 …";const response=await base44.functions.invoke(functionName,{action:"publish",type,content:item});const result=response.data;if(result?.success===false)throw new Error(result.message||"Base44 hat die Veröffentlichung abgelehnt.");$("publishStatus").textContent="BASE44 HAT DIE ANFRAGE ANGENOMMEN · "+(result?.message||"ERFOLGREICH");}catch(err){$("publishStatus").textContent="FEHLER: "+(err.response?.data?.error||err.message||"Base44-Aufruf fehlgeschlagen")+" · FUNKTION/RECHTE PRÜFEN";}};
+$("mediaFiles").onchange=e=>{for(const f of e.target.files){const url=URL.createObjectURL(f);const tile=document.createElement("div");tile.className="media-tile";const img=document.createElement("img");img.src=url;const name=document.createElement("div");name.textContent=f.name;tile.append(img,name);$("mediaList").append(tile);}};
+window.studioInfo?.getVersion?.().then(version=>{const el=$("appVersion");if(el)el.textContent="v"+version;}).catch(()=>{const el=$("appVersion");if(el)el.textContent="v0.0.1523";});
+render();
+refreshStation();
+renderProduction();
+renderPromos();
+// Automatische Blockreihung: behält die Reihenfolge der Einträge und setzt sie lückenlos ab 18:00.
+
+$("exportPlan")?.addEventListener("click",()=>{const blob=new Blob([JSON.stringify({name:"Reckless Records Mix-Kat",exported:new Date().toISOString(),date:selectedDate,blocks:blocksForDay()},null,2)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="reckless-sendeplan.json";a.click();URL.revokeObjectURL(a.href);});
+const splash=$("splash");window.addEventListener("load",()=>setTimeout(()=>splash?.classList.add("splash-hidden"),2300));
+function updateMessage(msg){const el=$("updateStatus");if(el)el.textContent=msg;const login=$("loginUpdateStatus");if(login)login.textContent=msg;}
+function updateProgress(percent){const bar=$("loginUpdateProgress");if(bar)bar.style.width=Math.max(0,Math.min(100,Number(percent)||0))+"%";}
+if(window.studioInfo?.onUpdaterEvent){
+ window.studioInfo.onUpdaterEvent(data=>{
+  const labels={checking:"GITHUB RELEASES: SUCHE NACH UPDATES …",available:"VERSION "+(data.version||"")+" GEFUNDEN · DOWNLOAD LÄUFT", "not-available":"DU VERWENDEST DIE AKTUELLE VERSION",downloaded:"VERSION "+(data.version||"")+" GELADEN · INSTALLATION STARTET …",cancelled:"UPDATE ABGEBROCHEN",error:"UPDATE-FEHLER: "+(data.message||"Unbekannt"),progress:"UPDATE-DOWNLOAD "+(data.percent||0)+"%"};
+  updateMessage(labels[data.event]||"UPDATER BEREIT");
+  if(data.event==="progress")updateProgress(data.percent);
+  if(data.event==="downloaded"){updateProgress(100);setTimeout(()=>window.studioInfo.installUpdate(),900);}
+ });
+}
+async function checkStudioUpdates(){updateMessage("SUCHE NACH UPDATES …");updateProgress(0);try{const result=await window.studioInfo?.checkForUpdates?.();if(result&&!result.ok)updateMessage(result.message); }catch(error){updateMessage("UPDATE-FEHLER: "+(error.message||"Unbekannt"));}}
+$("updateCheck")?.addEventListener("click",checkStudioUpdates);
+$("loginUpdateCheck")?.addEventListener("click",checkStudioUpdates);
+window.studioInfo?.getVersion?.().then(version=>{const el=$("appVersion");if(el)el.textContent="v"+version;}).catch(()=>{});
+
