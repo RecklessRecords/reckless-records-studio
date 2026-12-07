@@ -14,7 +14,7 @@ document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>page(b.dataset.g
 function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 // ---- Supabase authentication (Base44 login removed) ----
 const SUPABASE_URL = "https://ydlckcxfrvvbmaoqpnmn.supabase.co";
-const SUPABASE_PUBLISHABLE_KEY = "sb_publishable__A5G-8CFem0l-rs-zuzZmw_y1P_UU_";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable__A5G-8CFem0l-rs-zuzZmw_y1P_U1U_";
 let supabaseSession = null;
 let currentProfile = null;
 // Legacy publishing bridge is intentionally disabled during the Supabase migration.
