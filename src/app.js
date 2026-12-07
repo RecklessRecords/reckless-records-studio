@@ -124,6 +124,55 @@ $("adminRecordCancel")?.addEventListener("click",()=>{editingAdminRecord=null;$(
 $("adminRefresh")?.addEventListener("click",()=>loadAdminModule(activeAdminModule));
 renderAdminNav();
 
+
+// ---- Private Jingle Maker ----
+let jingleKind="station",jingleFilter="all",jingleStructure="JINGLE HOOK",jingleVoice="WEIBLICH",jingleLength="10S";
+let privateJingles=[];
+function setupJingleOptions(id,setter){const host=$(id);host?.querySelectorAll("button").forEach(btn=>btn.onclick=()=>{host.querySelectorAll("button").forEach(x=>x.classList.toggle("active",x===btn));setter(btn.textContent.trim());});}
+document.querySelectorAll("[data-jingle-kind]").forEach(btn=>btn.onclick=()=>{jingleKind=btn.dataset.jingleKind;document.querySelectorAll("[data-jingle-kind]").forEach(x=>x.classList.toggle("active",x===btn));});
+setupJingleOptions("jingleStructure",v=>jingleStructure=v);
+setupJingleOptions("jingleVoice",v=>jingleVoice=v);
+setupJingleOptions("jingleLength",v=>jingleLength=v);
+const readBriefings=()=>JSON.parse(localStorage.getItem("rr_jingle_briefings")||"[]");
+function renderBriefings(){const host=$("jingleBriefList");if(!host)return;const items=readBriefings();host.innerHTML=items.length?items.map((x,i)=>'<div class="item"><div><b>'+esc(x.title||"Jingle-Briefing")+'</b><small>'+esc(x.kind.toUpperCase())+' · '+esc(x.length)+' · '+esc(x.style)+'</small><p>'+esc(x.text)+'</p></div><button class="mini" data-remove-brief="'+i+'">LÖSCHEN</button></div>').join(""):'<div class="empty">Noch keine Briefings gespeichert.</div>';host.querySelectorAll("[data-remove-brief]").forEach(b=>b.onclick=()=>{const v=readBriefings();v.splice(Number(b.dataset.removeBrief),1);localStorage.setItem("rr_jingle_briefings",JSON.stringify(v));renderBriefings();});}
+$("jingleBriefForm")?.addEventListener("submit",e=>{e.preventDefault();const items=readBriefings();items.unshift({title:$("jingleTitle").value.trim(),kind:jingleKind,text:$("jingleText").value.trim(),style:$("jingleStyle").value,structure:jingleStructure,voice:jingleVoice,length:jingleLength,vocal:$("jingleVocal").checked,createdAt:new Date().toISOString()});localStorage.setItem("rr_jingle_briefings",JSON.stringify(items));$("jingleBriefStatus").textContent="BRIEFING LOKAL GESPEICHERT · AUDIOGENERATOR NOCH NICHT VERBUNDEN";renderBriefings();});
+async function signedJingleUrl(path){const data=await supabaseRequest("/storage/v1/object/sign/studio-media/"+path,{method:"POST",headers:{Authorization:"Bearer "+supabaseSession.access_token},body:JSON.stringify({expiresIn:3600})});return data.signedURL?.startsWith("http")?data.signedURL:SUPABASE_URL+"/storage/v1"+data.signedURL;}
+async function loadPrivateJingles(){
+ const host=$("jingleSavedList");if(!host)return;if(!supabaseSession?.access_token){host.innerHTML='<div class="empty">Bitte anmelden, um private Audios zu laden.</div>';return;}
+ host.innerHTML='<div class="empty">PRIVATE BIBLIOTHEK WIRD GELADEN …</div>';
+ try{
+  const rows=await supabaseRequest("/rest/v1/media_assets?bucket=eq.studio-media&select=id,object_path,file_name,mime_type,size_bytes,alt_text,created_at&object_path=like.jingles%25&order=created_at.desc",{headers:{Authorization:"Bearer "+supabaseSession.access_token}});
+  privateJingles=rows;renderPrivateJingles();
+ }catch(err){host.innerHTML='<div class="notice">PRIVATE BIBLIOTHEK NICHT VERFÜGBAR · '+esc(err.message)+'</div>';}
+}
+function renderPrivateJingles(){
+ const host=$("jingleSavedList");if(!host)return;
+ const rows=privateJingles.filter(x=>jingleFilter==="all"||(x.alt_text||"").toLowerCase().includes(jingleFilter));
+ $("jingleCount").textContent=rows.length+" PRIVATE DATEIEN";
+ host.innerHTML=rows.length?rows.map((x,i)=>'<article class="jingle-audio-card"><div class="jingle-audio-meta"><b>'+esc(x.file_name)+'</b><small>'+esc(x.alt_text||"Privater Jingle")+' · '+(Number(x.size_bytes||0)/1024/1024).toFixed(2)+' MB</small></div><audio controls preload="none" data-jingle-audio="'+i+'"></audio><button class="mini" data-jingle-download="'+i+'">DOWNLOAD</button></article>').join(""):'<div class="empty">Noch keine privaten Audiodateien gespeichert.</div>';
+ rows.forEach(async(x,i)=>{try{const url=await signedJingleUrl(x.object_path);const audio=host.querySelector('[data-jingle-audio="'+i+'"]');if(audio)audio.src=url;const dl=host.querySelector('[data-jingle-download="'+i+'"]');if(dl)dl.onclick=()=>{const a=document.createElement("a");a.href=url;a.download=x.file_name;a.click();};}catch(e){const audio=host.querySelector('[data-jingle-audio="'+i+'"]');if(audio)audio.title=e.message;}});
+}
+document.querySelectorAll("[data-jingle-filter]").forEach(btn=>btn.onclick=()=>{jingleFilter=btn.dataset.jingleFilter;document.querySelectorAll("[data-jingle-filter]").forEach(x=>x.classList.toggle("active",x===btn));renderPrivateJingles();});
+$("jingleReload")?.addEventListener("click",loadPrivateJingles);
+$("jingleUploadButton")?.addEventListener("click",async()=>{
+ const files=[...($("jingleUploadFiles").files||[])];if(!files.length){$("jingleUploadStatus").textContent="BITTE ZUERST AUDIODATEIEN AUSWÄHLEN";return;}
+ if(!supabaseSession?.access_token){$("jingleUploadStatus").textContent="SUPABASE-ANMELDUNG ERFORDERLICH";return;}
+ const btn=$("jingleUploadButton");btn.disabled=true;
+ try{
+  for(let i=0;i<files.length;i++){
+   const file=files[i];$("jingleUploadStatus").textContent="PRIVATER UPLOAD "+(i+1)+"/"+files.length+" · "+file.name;
+   const safe=file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g,"_");
+   const path="jingles/"+Date.now()+"_"+safe;
+   const response=await fetch(SUPABASE_URL+"/storage/v1/object/studio-media/"+path,{method:"POST",headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:"Bearer "+supabaseSession.access_token,"Content-Type":file.type||"audio/mpeg","x-upsert":"false"},body:file});
+   const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.message||data.error||"Upload fehlgeschlagen: "+file.name);
+   await supabaseRequest("/rest/v1/media_assets",{method:"POST",headers:{Authorization:"Bearer "+supabaseSession.access_token,"Prefer":"return=minimal"},body:JSON.stringify({bucket:"studio-media",object_path:path,file_name:file.name,mime_type:file.type||"audio/mpeg",size_bytes:file.size,alt_text:jingleKind+" · privater Jingle"})});
+  }
+  $("jingleUploadStatus").textContent="UPLOAD ABGESCHLOSSEN · PRIVAT GESPEICHERT · NICHT VERÖFFENTLICHT";$("jingleUploadFiles").value="";await loadPrivateJingles();
+ }catch(err){$("jingleUploadStatus").textContent="UPLOAD-FEHLER: "+err.message;}
+ finally{btn.disabled=false;}
+});
+renderBriefings();
+
 // ---- laut.fm public station monitor (read-only API) ----
 const STATION="recklessrecords";
 const LAUT_API="https://api.laut.fm";
