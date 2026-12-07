@@ -3,6 +3,10 @@ const path = require("path");
 const fs = require("fs");
 const http = require("http");
 const { autoUpdater } = require("electron-updater");
+const { Menu } = require("electron");
+
+// Keep the Windows app chrome clean; the default File/Edit/View menu is not part of the studio UI.
+Menu.setApplicationMenu(null);
 
 let win;
 let websiteWin;
