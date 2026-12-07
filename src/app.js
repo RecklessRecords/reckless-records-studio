@@ -8,7 +8,7 @@ let selectedDate = todayISO();
 shows = shows.map(s => ({...s, date:s.date || selectedDate, duration:Number(s.duration||10)}));
 write("rr_shows",shows);
 let templates = read("rr_templates");
-function page(p){document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===p));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===p));render();if(p==="station")refreshStation();if(p==="lautadmin")initLautAdmin();if(p==="production")renderProduction();if(p==="promo")renderPromos();if(p==="admin")loadAdminModule(activeAdminModule);}
+function page(p){document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===p));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===p));render();if(p==="station")refreshStation();if(p==="lautadmin")initLautAdmin();if(p==="production")renderProduction();if(p==="promo")renderPromos();if(p==="admin")loadAdminModule(activeAdminModule);if(p==="jingles"){renderBriefings();loadPrivateJingles();}}
 document.querySelectorAll(".nav").forEach(b=>b.onclick=()=>page(b.dataset.page));
 document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>page(b.dataset.go));
 function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
