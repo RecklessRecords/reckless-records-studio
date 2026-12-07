@@ -1,0 +1,52 @@
+{
+  "name": "reckless-records-studio",
+  "version": "0.0.1524",
+  "description": "Reckless Records Studio - Windows desktop app",
+  "main": "main.cjs",
+  "scripts": {
+    "build": "vite build",
+    "start": "npm run build && electron .",
+    "dist": "npm run build && electron-builder --win nsis",
+    "release:win": "npm run build && electron-builder --win nsis --publish always"
+  },
+  "devDependencies": {
+    "electron": "^34.0.0",
+    "electron-builder": "^25.1.8",
+    "vite": "^6.1.0"
+  },
+  "build": {
+    "appId": "de.recklessrecords.studio",
+    "productName": "Reckless Records Studio",
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "dist/**/*",
+      "package.json",
+      "node_modules/**/*"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "releaseType": "release",
+        "publishAutoUpdate": true,
+        "owner": "RecklessRecords",
+        "repo": "reckless-records-studio"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9",
+    "@base44/sdk": "^0.8.20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/RecklessRecords/reckless-records-studio.git"
+  }
+}
