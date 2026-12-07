@@ -58,6 +58,7 @@
     <button class="nav" data-page="shows">◷ <span>Show Planner</span><em id="showCount">0</em></button>
     <button class="nav" data-page="articles">▤ <span>Newsroom / Artikel</span><em id="articleCount">0</em></button>
     <button class="nav" data-page="media">▧ <span>Media Manager</span></button>
+    <button class="nav" data-page="jingles">✧ <span>AI Jingle Maker</span></button>
     <button class="nav" data-page="production">☑ <span>Production Desk</span></button>
     <button class="nav" data-page="promo">✦ <span>Promo & Social</span></button>
     <button class="nav" data-page="publish">➤ <span>Veröffentlichen</span></button>
@@ -214,6 +215,36 @@
     <section class="page" id="media">
       <div class="eyebrow">ASSET LIBRARY / MEDIA</div><h1>MEDIA <span>MANAGER</span></h1><p class="sub">Verwalte Bildmaterial für Shows und Artikel.</p>
       <div class="panel"><div class="panel-title">▧ LOKALE MEDIEN</div><p class="muted">In dieser ersten Version kannst du Bilddateien auswählen und lokal als Arbeitsmaterial ablegen. Die Übertragung in Base44 wird mit der Publishing-Schnittstelle ergänzt.</p><input id="mediaFiles" type="file" accept="image/*" multiple><div id="mediaList" class="media-grid"></div></div>
+    </section>
+    <section class="page" id="jingles">
+      <div class="eyebrow">AUDIO PRODUCTION / PRIVATE LIBRARY</div><h1>AI JINGLE <span>MAKER</span></h1>
+      <p class="sub">Erstelle Jingle-Briefings und verwalte deine privaten Station- und Werbe-Audios. Hochgeladene Dateien bleiben im privaten Supabase-Speicher und werden nicht veröffentlicht.</p>
+      <div class="jingle-layout">
+        <form class="panel jingle-builder" id="jingleBriefForm">
+          <div class="panel-title">✧ NEUEN JINGLE ENTWERFEN</div>
+          <div class="jingle-kind"><button type="button" class="jingle-kind-btn active" data-jingle-kind="station">◉ STATION</button><button type="button" class="jingle-kind-btn" data-jingle-kind="advertising">⚑ WERBUNG</button></div>
+          <label>TITEL (OPTIONAL)<input id="jingleTitle" placeholder="z. B. Reckless Intro 2026"></label>
+          <label>JINGLE-TEXT / SPRUCH *<textarea id="jingleText" rows="4" required placeholder="Reckless Records – dein Roleplay Radio, immer für dich da"></textarea></label>
+          <p class="muted tiny">Das ist der Text, der gesprochen oder gesungen werden soll.</p>
+          <label>STIL<input id="jingleStyle" list="jingleStyles" value="Energetic Pop"><datalist id="jingleStyles"><option>Energetic Pop</option><option>Urban Radio</option><option>Cinematic</option><option>Electronic Dance</option><option>Rock</option><option>Hip-Hop</option><option>Christmas Pop</option></datalist></label>
+          <label>STRUKTUR</label><div class="jingle-options" id="jingleStructure"><button type="button" class="active">JINGLE HOOK</button><button type="button">SWEEPER</button><button type="button">STINGER</button><button type="button">SHOTGUN</button><button type="button">WERBE-SPOT</button><button type="button">EIGENE</button></div>
+          <label>STIMME</label><div class="jingle-options" id="jingleVoice"><button type="button" class="active">WEIBLICH</button><button type="button">MÄNNLICH</button><button type="button">DUO</button><button type="button">CHOR</button><button type="button">GESPROCHEN</button></div>
+          <label>LÄNGE</label><div class="jingle-options" id="jingleLength"><button type="button">3S</button><button type="button">5S</button><button type="button" class="active">10S</button><button type="button">15S</button><button type="button">20S</button><button type="button">30S</button><button type="button">45S</button><button type="button">60S</button></div>
+          <label class="jingle-toggle"><input id="jingleVocal" type="checkbox" checked> MIT GESANG / SPRACHE</label>
+          <button class="glowbtn full" type="submit">✧ BRIEFING SPEICHERN</button>
+          <div class="statusline" id="jingleBriefStatus">AUDIO-GENERIERUNG: DIENST NOCH NICHT VERBUNDEN · BRIEFINGS KÖNNEN GESPEICHERT WERDEN</div>
+          <div class="panel-title">PRIVATE AUDIO-DATEIEN IMPORTIEREN</div>
+          <label>MP3 / WAV / M4A<input id="jingleUploadFiles" type="file" accept="audio/mpeg,audio/mp3,audio/wav,audio/mp4,audio/x-m4a,audio/*" multiple></label>
+          <p class="muted tiny">Dateien werden nur in den privaten Bucket „studio-media“ hochgeladen. Keine Veröffentlichung, kein öffentlicher Link.</p>
+          <button class="ghost full" type="button" id="jingleUploadButton">AUSGEWÄHLTE AUDIOS PRIVAT HOCHLADEN</button>
+          <div class="statusline" id="jingleUploadStatus">BEREIT · NUR TEAMZUGRIFF</div>
+        </form>
+        <div class="panel jingle-library"><div class="jingle-library-head"><div><div class="panel-title">● GESPEICHERTE JINGLES</div><small id="jingleCount" class="muted">Lade private Bibliothek …</small></div><button class="mini" id="jingleReload">AKTUALISIEREN ↻</button></div>
+          <div class="jingle-filter"><button class="active" data-jingle-filter="all">ALLE</button><button data-jingle-filter="station">STATION</button><button data-jingle-filter="advertising">WERBUNG</button></div>
+          <div id="jingleSavedList" class="jingle-saved-list"><div class="empty">Private Audios werden geladen …</div></div>
+          <div class="jingle-briefings"><div class="panel-title">GESPEICHERTE GENERIERUNGS-BRIEFINGS</div><div id="jingleBriefList" class="itemlist"></div></div>
+        </div>
+      </div>
     </section>
     <section class="page" id="production">
       <div class="eyebrow">STUDIO OPERATIONS / SHOW PREPARATION</div><h1>PRODUCTION <span>DESK</span></h1><p class="sub">Checklisten, Sendungsvorbereitung, Ablaufnotizen und Aufgaben für einen sauberen Sendebetrieb.</p>
