@@ -8,7 +8,7 @@ let selectedDate = todayISO();
 shows = shows.map(s => ({...s, date:s.date || selectedDate, duration:Number(s.duration||10)}));
 write("rr_shows",shows);
 let templates = read("rr_templates");
-function page(p){document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===p));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===p));render();if(p==="station")refreshStation();if(p==="lautadmin")initLautAdmin();if(p==="production")renderProduction();if(p==="promo")renderPromos();if(p==="admin")loadAdminModule(activeAdminModule);if(p==="jingles"){renderBriefings();loadPrivateJingles();}}
+function page(p){document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===p));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===p));render();if(p==="station")refreshStation();if(p==="lautadmin")initLautAdmin();if(p==="production")renderProduction();if(p==="promo")renderPromos();if(p==="admin")loadAdminModule(activeAdminModule);if(p==="finance")loadFinance();if(p==="jingles"){renderBriefings();loadPrivateJingles();}}
 document.querySelectorAll(".nav").forEach(b=>b.onclick=()=>page(b.dataset.page));
 document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>page(b.dataset.go));
 function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
@@ -124,6 +124,44 @@ $("adminRecordCancel")?.addEventListener("click",()=>{editingAdminRecord=null;$(
 $("adminRefresh")?.addEventListener("click",()=>loadAdminModule(activeAdminModule));
 renderAdminNav();
 
+
+
+// ---- Private Finance module (Supabase) ----
+let financeEntries=[],financeFilter="all",editingFinanceId=null;
+const euro=v=>new Intl.NumberFormat("de-DE",{style:"currency",currency:"EUR"}).format(Number(v)||0);
+function financeStatus(t,bad=false){const el=$("financeStatus");if(el){el.textContent=t;el.classList.toggle("error",bad);}}
+function financeFormOpen(entry=null){editingFinanceId=entry?.id||null;$("financeFormPanel").hidden=false;$("financeFormTitle").textContent=entry?"EDIT FINANCE ENTRY":"NEW FINANCE ENTRY";$("financeDate").value=entry?.entry_date||new Date().toISOString().slice(0,10);$("financeType").value=entry?.entry_type||"expense";$("financeInvoice").value=entry?.invoice_no||"";$("financeDescription").value=entry?.description||"";$("financeCategory").value=entry?.category||"";$("financePartner").value=entry?.partner||"";$("financeAmount").value=entry?.amount||"";$("financeFormPanel").scrollIntoView({behavior:"smooth",block:"center"});}
+function renderFinance(){
+ const income=financeEntries.filter(x=>x.entry_type==="income").reduce((s,x)=>s+Number(x.amount),0);
+ const expenses=financeEntries.filter(x=>x.entry_type==="expense").reduce((s,x)=>s+Number(x.amount),0);
+ $("financeIncome").textContent=euro(income);$("financeExpenses").textContent=euro(expenses);$("financeBalance").textContent=euro(income-expenses);
+ const term=$("financeSearch").value.trim().toLowerCase();
+ const rows=financeEntries.filter(x=>(financeFilter==="all"||x.entry_type===financeFilter)&&(!term||[x.description,x.partner,x.category,x.invoice_no].some(v=>String(v||"").toLowerCase().includes(term))));
+ $("financeRows").innerHTML=rows.length?rows.map(x=>'<tr><td>'+new Date(x.entry_date+"T12:00:00").toLocaleDateString("de-DE")+'</td><td class="mono">'+esc(x.invoice_no||"—")+'</td><td><span class="finance-type '+x.entry_type+'">'+(x.entry_type==="income"?"↗ INCOME":"↘ EXPENSE")+'</span></td><td>'+esc(x.description)+'</td><td>'+esc(x.category)+'</td><td>'+esc(x.partner||"—")+'</td><td class="finance-amount '+x.entry_type+'">'+(x.entry_type==="income"?"+ ":"− ")+euro(x.amount)+'</td><td><button class="finance-icon-btn" data-fin-edit="'+x.id+'" title="Bearbeiten">✎</button><button class="finance-icon-btn" data-fin-delete="'+x.id+'" title="Löschen">⌫</button></td></tr>').join(""):'<tr><td colspan="8" class="finance-empty">Keine Einträge gefunden.</td></tr>';
+ $("financeRows").querySelectorAll("[data-fin-edit]").forEach(b=>b.onclick=()=>financeFormOpen(financeEntries.find(x=>x.id===b.dataset.finEdit)));
+ $("financeRows").querySelectorAll("[data-fin-delete]").forEach(b=>b.onclick=async()=>{if(!confirm("Finanzeintrag wirklich löschen?"))return;try{await supabaseRequest("/rest/v1/finance_entries?id=eq."+encodeURIComponent(b.dataset.finDelete),{method:"DELETE",headers:{Authorization:"Bearer "+supabaseSession.access_token}});await loadFinance();}catch(e){alert(e.message);}});
+}
+async function loadFinance(){
+ if(!supabaseSession?.access_token){$("financeRows").innerHTML='<tr><td colspan="8">Bitte anmelden.</td></tr>';return;}
+ if(!["owner","admin"].includes(currentProfile?.role)){ $("financeRows").innerHTML='<tr><td colspan="8">ZUGRIFF VERWEIGERT · NUR OWNER / ADMIN</td></tr>';return;}
+ $("financeRows").innerHTML='<tr><td colspan="8">PRIVATE FINANZDATEN WERDEN GELADEN …</td></tr>';
+ try{financeEntries=await supabaseRequest("/rest/v1/finance_entries?select=*&order=entry_date.desc,created_at.desc",{headers:{Authorization:"Bearer "+supabaseSession.access_token}});renderFinance();renderFinanceTemplates();}
+ catch(e){$("financeRows").innerHTML='<tr><td colspan="8">FINANCE-TABELLE FEHLT ODER ZUGRIFF VERWEIGERT · '+esc(e.message)+'</td></tr>';}
+}
+$("financeNewEntry")?.addEventListener("click",()=>financeFormOpen());
+$("financeCancel")?.addEventListener("click",()=>{$("financeFormPanel").hidden=true;editingFinanceId=null;});
+$("financeSearch")?.addEventListener("input",renderFinance);
+document.querySelectorAll("[data-finance-filter]").forEach(b=>b.onclick=()=>{financeFilter=b.dataset.financeFilter;document.querySelectorAll("[data-finance-filter]").forEach(x=>x.classList.toggle("active",x===b));renderFinance();});
+$("financeForm")?.addEventListener("submit",async e=>{e.preventDefault();if(!["owner","admin"].includes(currentProfile?.role)){financeStatus("NUR OWNER / ADMIN DÜRFEN FINANZEN ÄNDERN",true);return;}
+ const body={entry_date:$("financeDate").value,entry_type:$("financeType").value,invoice_no:$("financeInvoice").value.trim()||null,description:$("financeDescription").value.trim(),category:$("financeCategory").value.trim(),partner:$("financePartner").value.trim()||null,amount:Number($("financeAmount").value),updated_at:new Date().toISOString()};
+ try{if(editingFinanceId)await supabaseRequest("/rest/v1/finance_entries?id=eq."+encodeURIComponent(editingFinanceId),{method:"PATCH",headers:{Authorization:"Bearer "+supabaseSession.access_token,"Prefer":"return=minimal"},body:JSON.stringify(body)});else await supabaseRequest("/rest/v1/finance_entries",{method:"POST",headers:{Authorization:"Bearer "+supabaseSession.access_token,"Prefer":"return=minimal"},body:JSON.stringify(body)});$("financeForm").reset();$("financeFormPanel").hidden=true;editingFinanceId=null;await loadFinance();}catch(err){financeStatus(err.message,true);}
+});
+async function assignInvoice(){const prefix=$("financeType").value==="income"?"EREC":"AREC";const year=new Date().getFullYear();const seq=String(financeEntries.filter(x=>String(x.invoice_no||"").startsWith(prefix+"-"+year)).length+1).padStart(4,"0");$("financeInvoice").value=prefix+"-"+year+"-"+seq;}
+$("financeAssignInvoice")?.addEventListener("click",()=>financeFormOpen());
+$("financeTemplate")?.addEventListener("click",()=>{$("financeTemplatePanel").hidden=!$("financeTemplatePanel").hidden;renderFinanceTemplates();});
+function readFinanceTemplates(){return JSON.parse(localStorage.getItem("rr_finance_templates")||"[]");}
+function renderFinanceTemplates(){const host=$("financeTemplates");if(!host)return;const items=readFinanceTemplates();host.innerHTML=items.map((x,i)=>'<div class="finance-template-item"><b>'+esc(x.name)+'</b><small>'+esc(x.type.toUpperCase())+' · '+esc(x.category)+'</small><button class="mini" data-use-fin-template="'+i+'">VERWENDEN</button></div>').join("")||'<p class="muted tiny">Noch keine Vorlagen.</p>';host.querySelectorAll("[data-use-fin-template]").forEach(b=>b.onclick=()=>{const t=items[Number(b.dataset.useFinTemplate)];financeFormOpen();$("financeType").value=t.type;$("financeCategory").value=t.category;$("financePartner").value=t.partner||"";});}
+$("financeTemplateForm")?.addEventListener("submit",e=>{e.preventDefault();const items=readFinanceTemplates();items.push({name:$("financeTemplateName").value,type:$("financeTemplateType").value,category:$("financeTemplateCategory").value,partner:$("financeTemplatePartner").value});localStorage.setItem("rr_finance_templates",JSON.stringify(items));e.target.reset();renderFinanceTemplates();});
 
 // ---- Private Jingle Maker ----
 let jingleKind="station",jingleFilter="all",jingleStructure="JINGLE HOOK",jingleVoice="WEIBLICH",jingleLength="10S";
