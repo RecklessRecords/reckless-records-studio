@@ -92,11 +92,22 @@ function startLocalServer() {
       try { pathname = decodeURIComponent(new URL(req.url, "http://127.0.0.1").pathname); }
       catch { res.writeHead(400); return res.end("Bad request"); }
       if (pathname === "/") pathname = "/index.html";
-      const file = path.resolve(root, "." + pathname);
+      let file = path.resolve(root, "." + pathname);
       if (!file.startsWith(root + path.sep) && file !== path.join(root, "index.html")) {
         res.writeHead(403); return res.end("Forbidden");
       }
       fs.readFile(file, (err, data) => {
+        // OAuth providers return to the app URL and may append a client-side route
+        // such as /auth/callback. Serve the SPA entry point for extensionless routes.
+        // Real asset requests (for example .js/.css/.png) must still return 404.
+        if (err && !path.extname(pathname)) {
+          file = path.join(root, "index.html");
+          return fs.readFile(file, (indexErr, indexData) => {
+            if (indexErr) { res.writeHead(404); return res.end("Application entry point not found"); }
+            res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options":"nosniff" });
+            res.end(indexData);
+          });
+        }
         if (err) { res.writeHead(404); return res.end("Not found"); }
         res.writeHead(200, { "Content-Type": mime[path.extname(file)] || "application/octet-stream", "X-Content-Type-Options":"nosniff" });
         res.end(data);
