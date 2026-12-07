@@ -63,6 +63,7 @@
     <button class="nav" data-page="promo">✦ <span>Promo & Social</span></button>
     <button class="nav" data-page="publish">➤ <span>Veröffentlichen</span></button>
     <div class="side-label">ADMINISTRATION</div>
+    <button class="nav" data-page="finance">€ <span>Finances</span></button>
     <button class="nav" data-page="admin">⚙ <span>Admin Control Center</span></button>
     <div class="side-bottom"><div class="signal"></div><small>SYSTEM STATUS</small><b>LOCAL MODE</b><small>Deine Entwürfe bleiben auf diesem PC.</small></div>
   </aside>
@@ -267,6 +268,19 @@
       <div class="editor-layout"><form id="settingsForm" class="panel"><div class="panel-title">⚙ BASE44 CONNECTION</div><label>BASE44 APP-ID<input id="settingsAppId" placeholder="App-ID deiner Reckless-Records-App"></label><label>BASE44 BACKEND-FUNCTION<input id="functionName" value="studioPublish" placeholder="studioPublish"></label><label>WEBSITE-URL<input id="siteUrl" type="url" value="https://recklessrecords.base44.app"></label><button class="glowbtn full">VERBINDUNGSDATEN SPEICHERN</button><p class="muted tiny">Die Website-Veröffentlichung läuft über deine angemeldete Base44-Sitzung und eine serverseitig geprüfte Backend-Funktion. Kein Master-Key in der Desktop-App.</p></form><div class="panel"><div class="panel-title">➤ INHALTE SENDEN</div><label>INHALTSTYP<select id="publishType"><option value="article">Artikel</option><option value="show">Show</option></select></label><label>GESPEICHERTER INHALT<select id="publishItem"></select></label><button class="glowbtn full" id="publishButton">JETZT VERÖFFENTLICHEN ↗</button><div id="publishStatus" class="statusline">WARTET AUF KONFIGURATION</div></div></div>
     </section>
 
+    <section class="page" id="finance">
+      <div class="finance-head"><div><div class="eyebrow">FINANCES / INCOME & EXPENSES</div><h1>FINANCES</h1><p class="sub">Private Finanzverwaltung für Reckless Records · nur Owner und Admins</p></div><div class="finance-actions"><button class="mini" id="financeAssignInvoice"># RECHNUNGSNR. ZUWEISEN</button><button class="mini" id="financeTemplate">⚙ VORLAGEN</button><button class="glowbtn" id="financeNewEntry">＋ NEUER EINTRAG</button></div></div>
+      <div class="finance-kpis"><div class="finance-kpi income"><small>INCOME</small><strong id="financeIncome">0,00 €</strong><span>Gesamte Einnahmen</span></div><div class="finance-kpi expenses"><small>EXPENSES</small><strong id="financeExpenses">0,00 €</strong><span>Gesamte Ausgaben</span></div><div class="finance-kpi balance"><small>BALANCE</small><strong id="financeBalance">0,00 €</strong><span>Saldo</span></div></div>
+      <div class="panel finance-table-panel">
+        <div class="finance-toolbar"><div class="finance-filters"><button class="active" data-finance-filter="all">ALL</button><button data-finance-filter="income">INCOME</button><button data-finance-filter="expense">EXPENSES</button></div><input id="financeSearch" placeholder="⌕ Search by description, partner, category…"></div>
+        <div class="finance-table-wrap"><table class="finance-table"><thead><tr><th>DATE</th><th>INV. NO.</th><th>TYPE</th><th>DESCRIPTION</th><th>CATEGORY</th><th>PARTNER</th><th>AMOUNT</th><th>ACTION</th></tr></thead><tbody id="financeRows"><tr><td colspan="8">Finanzdaten werden geladen …</td></tr></tbody></table></div>
+      </div>
+      <div class="panel finance-form-panel" id="financeFormPanel" hidden><div class="panel-title" id="financeFormTitle">NEW FINANCE ENTRY</div><form id="financeForm">
+        <div class="finance-form-grid"><label>DATE<input type="date" id="financeDate" required></label><label>TYPE<select id="financeType"><option value="income">INCOME</option><option value="expense">EXPENSE</option></select></label><label>INV. NO.<input id="financeInvoice" placeholder="Automatisch zuweisen"></label><label>DESCRIPTION<input id="financeDescription" required maxlength="180"></label><label>CATEGORY<input id="financeCategory" list="financeCategories" required placeholder="z. B. Lizenzen"><datalist id="financeCategories"><option>Lizenzen</option><option>Werbung</option><option>Equipment</option><option>Software</option><option>Spende</option><option>Sonstiges</option></datalist></label><label>PARTNER<input id="financePartner" placeholder="Name / Unternehmen"></label><label>AMOUNT (€)<input type="number" id="financeAmount" min="0.01" step="0.01" required></label></div>
+        <div class="row"><button class="glowbtn" type="submit">SPEICHERN</button><button class="ghost" type="button" id="financeCancel">ABBRECHEN</button></div><div class="statusline" id="financeStatus">PRIVATE SUPABASE FINANCE</div>
+      </form></div>
+      <div class="finance-template-panel panel" id="financeTemplatePanel" hidden><div class="panel-title">FINANCE TEMPLATES</div><form id="financeTemplateForm"><div class="two"><label>VORLAGENNAME<input id="financeTemplateName" required></label><label>TYPE<select id="financeTemplateType"><option value="expense">EXPENSE</option><option value="income">INCOME</option></select></label></div><div class="two"><label>CATEGORY<input id="financeTemplateCategory" required></label><label>PARTNER<input id="financeTemplatePartner"></label></div><button class="mini">VORLAGE SPEICHERN</button></form><div id="financeTemplates" class="finance-templates-list"></div></div>
+    </section>
     <section class="page" id="admin">
       <div class="eyebrow">RECKLESS RECORDS / NATIVE ADMINISTRATION</div>
       <h1>ADMIN <span>CONTROL</span></h1>
