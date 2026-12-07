@@ -1,6 +1,6 @@
 {
   "name": "reckless-records-studio",
-  "version": "0.0.1526",
+  "version": "0.0.1527",
   "description": "Reckless Records Studio - Windows desktop app",
   "main": "main.cjs",
   "scripts": {
