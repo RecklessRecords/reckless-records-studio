@@ -8,7 +8,7 @@ let selectedDate = todayISO();
 shows = shows.map(s => ({...s, date:s.date || selectedDate, duration:Number(s.duration||10)}));
 write("rr_shows",shows);
 let templates = read("rr_templates");
-function page(p){document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===p));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===p));render();if(p==="station")refreshStation();if(p==="lautadmin")initLautAdmin();if(p==="production")renderProduction();if(p==="promo")renderPromos();}
+function page(p){document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===p));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===p));render();if(p==="station")refreshStation();if(p==="lautadmin")initLautAdmin();if(p==="production")renderProduction();if(p==="promo")renderPromos();if(p==="admin")loadAdminModule(activeAdminModule);}
 document.querySelectorAll(".nav").forEach(b=>b.onclick=()=>page(b.dataset.page));
 document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>page(b.dataset.go));
 function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
@@ -73,6 +73,56 @@ async function restoreSupabaseSession(){
 }
 restoreSupabaseSession();
 
+
+
+// ---- Native Supabase Admin Center (generic records foundation) ----
+const adminModules = [
+ ["Dashboard","Dashboard","Overview and admin records"],["Statistics","Dashboard","Operational statistics"],["System Logs","Dashboard","System events and audit notes"],
+ ["Overview","Newsroom","Editorial overview"],["Reports","Newsroom","Editorial reports"],["Breaking News","Newsroom","Breaking-news entries"],["Articles","Newsroom","Website articles"],["Drafts","Newsroom","Unpublished drafts"],["Approvals","Newsroom","Items awaiting approval"],["Planning","Newsroom","Editorial planning"],["Archive","Newsroom","Archived content"],
+ ["Show Planner","Engagement","Shows and programmes"],["Broadcast Schedule","Engagement","Broadcast schedule"],["Music","Engagement","Music library records"],["AI Jingles","Engagement","AI jingle jobs and assets"],["Jingle Library","Engagement","Jingle catalogue"],["Reminders","Engagement","Reminders"],
+ ["News","Content","News content"],["Events","Content","Events"],["Gallery","Content","Gallery assets"],["X Posts","Content","Social posts"],["Advertising","Content","Advertising campaigns"],
+ ["Donations","Finance","Donations"],["Finance","Finance","Finance entries"],["Finance Dashboard","Finance","Finance overview"],["Giveaways","Finance","Giveaways"],
+ ["Badges","Gamification","Community badges"],["Jerry AI Support","Gamification","AI support records"],["Cyberbird","Gamification","Cyberbird records"],
+ ["Tickets","Community","Support tickets"],["Wishes","Community","Listener wishes"],["Live Chat","Community","Live chat records"],["Team Chat","Community","Team messages"],["Comments","Community","Comments"],["Song Votes","Community","Song votes"],["Contact","Community","Contact requests"],["FAQ","Community","Frequently asked questions"],
+ ["Users","Administration","User accounts"],["Roles & Access","Administration","Roles and permissions"],["Team","Administration","Team members"],["Servers","Administration","Server configuration"],["Station","Administration","Station settings"],["Design","Administration","Website design settings"],["Sound Settings","Administration","Audio settings"],["File Manager","Administration","File metadata"],["Newsletter","Administration","Newsletter campaigns"],["Maintenance Mode","Administration","Maintenance settings"],["Discord","Administration","Discord integration"],["Discord & Badges","Administration","Discord badge assignments"],["Legal","Administration","Legal pages"],["Support Page","Administration","Support page content"],
+ ["Google Analytics","Analytics","Analytics snapshots"],["Activity","Analytics","Activity records"],["Newsletter Stats","Analytics","Newsletter statistics"],["Chat Analytics","Analytics","Chat statistics"],["Ticket Analytics","Analytics","Ticket statistics"]
+];
+let activeAdminModule="Dashboard", editingAdminRecord=null;
+const adminKey=name=>name.toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"");
+function renderAdminNav(){
+ const host=$("adminModuleNav");if(!host)return;
+ const groups=[...new Set(adminModules.map(x=>x[1]))];
+ host.innerHTML=groups.map(group=>'<div class="admin-nav-group">'+esc(group)+'</div>'+adminModules.filter(x=>x[1]===group).map(x=>'<button class="admin-module-btn '+(x[0]===activeAdminModule?'active':'')+'" data-admin-module="'+esc(x[0])+'">'+esc(x[0])+'</button>').join("")).join("");
+ host.querySelectorAll("[data-admin-module]").forEach(b=>b.onclick=()=>{activeAdminModule=b.dataset.adminModule;editingAdminRecord=null;renderAdminNav();loadAdminModule(activeAdminModule);});
+}
+function adminStatus(message,bad=false){const el=$("adminRecordStatusLine");if(el){el.textContent=message;el.classList.toggle("error",bad);}}
+async function loadAdminModule(name){
+ if(!supabaseSession?.access_token){$("adminRecords").innerHTML='<div class="empty">Bitte zuerst anmelden.</div>';return;}
+ const mod=adminModules.find(x=>x[0]===name)||adminModules[0];
+ $("adminCategory").textContent=mod[1].toUpperCase();$("adminModuleTitle").textContent=mod[0];$("adminModuleDescription").textContent=mod[2];
+ $("adminRecords").innerHTML='<div class="empty">SUPABASE-DATEN WERDEN GELADEN …</div>';
+ try{
+  const rows=await supabaseRequest("/rest/v1/admin_records?module_key=eq."+encodeURIComponent(adminKey(name))+"&select=id,title,status,details,created_at,updated_at&order=updated_at.desc",{headers:{Authorization:"Bearer "+supabaseSession.access_token}});
+  $("adminRecordCount").textContent=rows.length+" EINTRÄGE";
+  $("adminStats").innerHTML='<div><small>DATENSÄTZE</small><b>'+rows.length+'</b></div><div><small>MODUL</small><b>'+esc(mod[0])+'</b></div><div><small>DATENBANK</small><b>SUPABASE</b></div>';
+  $("adminRecords").innerHTML=rows.length?rows.map(r=>'<article class="admin-record"><div><b>'+esc(r.title)+'</b><small>'+esc(r.status||"—")+' · '+new Date(r.updated_at).toLocaleString("de-DE")+'</small><pre>'+esc(JSON.stringify(r.details||{},null,2))+'</pre></div><div class="admin-record-actions"><button class="mini" data-edit-record="'+r.id+'">BEARBEITEN</button><button class="danger-mini" data-delete-record="'+r.id+'">LÖSCHEN</button></div></article>').join(""):'<div class="empty">Noch keine Datensätze in diesem Modul.</div>';
+  $("adminRecords").querySelectorAll("[data-edit-record]").forEach(b=>b.onclick=()=>{const r=rows.find(x=>x.id===b.dataset.editRecord);if(!r)return;editingAdminRecord=r.id;$("adminRecordTitle").value=r.title;$("adminRecordStatus").value=r.status||"";$("adminRecordDetails").value=JSON.stringify(r.details||{});adminStatus("BEARBEITUNG · "+r.title);});
+  $("adminRecords").querySelectorAll("[data-delete-record]").forEach(b=>b.onclick=async()=>{if(!confirm("Diesen Datensatz dauerhaft löschen?"))return;try{await supabaseRequest("/rest/v1/admin_records?id=eq."+encodeURIComponent(b.dataset.deleteRecord),{method:"DELETE",headers:{Authorization:"Bearer "+supabaseSession.access_token}});await loadAdminModule(name);}catch(e){adminStatus(e.message,true);}});
+ }catch(e){$("adminRecords").innerHTML='<div class="notice">ADMIN-DATENBANK NICHT VERFÜGBAR · '+esc(e.message)+'<br>Bitte zuerst die Admin-Migration in Supabase ausführen.</div>';}
+}
+$("adminRecordForm")?.addEventListener("submit",async e=>{
+ e.preventDefault();if(!supabaseSession?.access_token){adminStatus("ANMELDUNG ERFORDERLICH",true);return;}
+ let details={};try{details=$("adminRecordDetails").value.trim()?JSON.parse($("adminRecordDetails").value):{};}catch(_){adminStatus("DETAILS MÜSSEN GÜLTIGES JSON SEIN",true);return;}
+ const body={module_key:adminKey(activeAdminModule),title:$("adminRecordTitle").value.trim(),status:$("adminRecordStatus").value.trim()||"active",details,updated_at:new Date().toISOString()};
+ try{
+  if(editingAdminRecord)await supabaseRequest("/rest/v1/admin_records?id=eq."+encodeURIComponent(editingAdminRecord),{method:"PATCH",headers:{Authorization:"Bearer "+supabaseSession.access_token,"Prefer":"return=minimal"},body:JSON.stringify(body)});
+  else await supabaseRequest("/rest/v1/admin_records",{method:"POST",headers:{Authorization:"Bearer "+supabaseSession.access_token,"Prefer":"return=minimal"},body:JSON.stringify(body)});
+  $("adminRecordForm").reset();editingAdminRecord=null;adminStatus("DATENSATZ IN SUPABASE GESPEICHERT");await loadAdminModule(activeAdminModule);
+ }catch(err){adminStatus(err.message,true);}
+});
+$("adminRecordCancel")?.addEventListener("click",()=>{editingAdminRecord=null;$("adminRecordForm").reset();adminStatus("BEARBEITUNG ABGEBROCHEN");});
+$("adminRefresh")?.addEventListener("click",()=>loadAdminModule(activeAdminModule));
+renderAdminNav();
 
 // ---- laut.fm public station monitor (read-only API) ----
 const STATION="recklessrecords";
