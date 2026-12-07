@@ -65,21 +65,28 @@
   </aside>
   <main><div id="startupError" class="startup-error" hidden role="alert"></div>
     <section class="page active" id="dashboard">
-      <div class="eyebrow">◉ CONTROL ROOM / OVERVIEW</div><h1>RECKLESS <span>STUDIO</span></h1>
-      <p class="sub">Deine Schaltzentrale für Shows, News und Veröffentlichungen.</p>
+      <div class="launcher-hero">
+        <div class="launcher-copy"><div class="eyebrow">◉ RECKLESS RECORDS / COMMAND CENTER</div><h1>YOUR STATION.<br><span>YOUR CONTROL.</span></h1>
+          <p class="sub">Alle wichtigen Werkzeuge für deinen Sendebetrieb – gebündelt in einer Schaltzentrale.</p>
+          <div class="launcher-actions"><button class="glowbtn" data-go="station">JETZT ON AIR ↗</button><button class="ghost" data-go="shows">SENDUNG PLANEN</button></div>
+        </div>
+        <div class="launcher-art"><img src="/assets/reckless-records-logo.webp" alt="Reckless Records"></div>
+        <div class="launcher-orbit"></div>
+      </div>
+      <div class="launcher-section"><div><div class="eyebrow">QUICK ACCESS / WORKSPACE</div><h2>DEINE TOOLS</h2></div><span class="muted">DIREKT ZUM BEREICH</span></div>
       <div class="station-strip panel">
         <div class="station-strip-left"><span class="live-pulse"></span><div><small>LAUT.FM STATION STATUS</small><strong>RECKLESSRECORDS</strong><small id="dashboardTrack">Live-Daten werden geladen …</small></div></div>
         <div class="station-metric"><small>HÖRER</small><b id="dashboardListeners">—</b></div>
         <div class="station-metric"><small>STREAM</small><b id="dashboardStreamState">PRÜFUNG</b></div>
         <button class="glowbtn" data-go="station">SENDER ÖFFNEN ↗</button>
       </div>
-      <div class="website-shortcut panel"><div><small>VOLLSTÄNDIGES BASE44 BACKEND</small><strong>Deine bestehende Reckless-Records-Website direkt aus dem Studio bedienen.</strong><span>Originale Seiten, Admin-Menüs, Daten und Workflows – keine nachgebaute Demo.</span></div><button class="glowbtn" data-open-website>WEBSITE / ADMIN ÖFFNEN ↗</button></div>
+      <div class="website-shortcut panel"><div><small>WEBSITE & CONTENT</small><strong>Deine Website-Verwaltung bleibt erreichbar, während wir die Funktionen Schritt für Schritt nativ integrieren.</strong><span>Die Cloud-Migration läuft in Etappen. Noch nicht migrierte Website-Funktionen werden weiterhin separat geöffnet.</span></div><button class="glowbtn" data-open-website>WEBSITE / ADMIN ↗</button></div>
       <div class="hero-grid">
         <div class="hero-card"><div class="card-top"><span>01 / PROGRAMMING</span><b>● READY</b></div><div class="bigicon">◷</div><h2>SHOW PLANNER</h2><p>Shows planen, Zeiten festlegen und Sendungsdetails organisieren.</p><button class="glowbtn" data-go="shows">SHOWS VERWALTEN ↗</button></div>
         <div class="hero-card pink"><div class="card-top"><span>02 / EDITORIAL</span><b>● READY</b></div><div class="bigicon">▤</div><h2>NEWSROOM</h2><p>Artikel schreiben, Entwürfe speichern und Beiträge vorbereiten.</p><button class="glowbtn" data-go="articles">ARTIKEL ÖFFNEN ↗</button></div>
         <div class="hero-card cyan"><div class="card-top"><span>03 / OPERATIONS</span><b>● READY</b></div><div class="bigicon">☑</div><h2>PRODUCTION DESK</h2><p>Sendungs-Checklisten, Aufgaben und Produktionsabläufe organisieren.</p><button class="glowbtn" data-go="production">PRODUKTION ÖFFNEN ↗</button></div>
       </div>
-      <div class="section-head"><div><div class="eyebrow">LIVE WORKSPACE</div><h2>LETZTE AKTIVITÄTEN</h2></div><span class="muted">LOKAL GESPEICHERT</span></div>
+      <div class="section-head"><div><div class="eyebrow">LIVE WORKSPACE</div><h2>LETZTE AKTIVITÄTEN</h2></div><span class="muted">WORKSPACE</span></div>
       <div id="showList" class="itemlist"></div><div id="activity" class="activity"><div class="empty">Noch keine Aktivitäten. Lege deine erste Show oder deinen ersten Artikel an.</div></div>
     </section>
     <section class="page" id="website">
