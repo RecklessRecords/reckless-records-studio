@@ -497,3 +497,34 @@ $("updateCheck")?.addEventListener("click",checkStudioUpdates);
 $("loginUpdateCheck")?.addEventListener("click",checkStudioUpdates);
 window.studioInfo?.getVersion?.().then(version=>{const el=$("appVersion");if(el)el.textContent="v"+version;}).catch(()=>{});
 
+
+
+// ---- Workspace backup / restore (never includes authentication secrets) ----
+const BACKUP_KEYS=["rr_shows","rr_articles","rr_templates","rr_checklist","rr_tasks","rr_run_notes","rr_promos","rr_jingles","rr_briefings","rr_media","rr_settings","rr_station_settings"];
+const BACKUP_VERSION=1;
+function backupStatus(message,bad=false){const el=$("backupStatus");if(el){el.textContent=message;el.style.color=bad?"#ff7777":"";}}
+$("backupExport")?.addEventListener("click",()=>{
+ try{
+  const data={product:"Reckless Records Studio",format:"rr-workspace-backup",version:BACKUP_VERSION,createdAt:new Date().toISOString(),data:{}};
+  for(const key of BACKUP_KEYS){const raw=localStorage.getItem(key);if(raw!==null)data.data[key]=JSON.parse(raw);}
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");
+  a.href=url;a.download="Reckless-Records-Workspace-Backup-"+todayISO()+".json";document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+  backupStatus("BACKUP ERSTELLT · "+Object.keys(data.data).length+" DATENBEREICHE");
+ }catch(err){backupStatus("BACKUP FEHLGESCHLAGEN · "+err.message,true);}
+});
+$("backupImport")?.addEventListener("click",()=>{$("backupFile")?.click();});
+$("backupFile")?.addEventListener("change",async e=>{
+ const file=e.target.files?.[0];if(!file)return;
+ try{
+  if(file.size>10*1024*1024)throw new Error("Datei ist größer als 10 MB.");
+  const backup=JSON.parse(await file.text());
+  if(backup?.format!=="rr-workspace-backup"||backup?.version!==BACKUP_VERSION||!backup.data||typeof backup.data!=="object")throw new Error("Keine unterstützte Reckless-Workspace-Backup-Datei.");
+  const entries=Object.entries(backup.data).filter(([key])=>BACKUP_KEYS.includes(key));
+  if(!entries.length)throw new Error("Das Backup enthält keine unterstützten Datenbereiche.");
+  if(!confirm("Das Backup enthält "+entries.length+" Datenbereiche. Vorhandene lokale Daten in diesen Bereichen werden ersetzt. Fortfahren?"))return;
+  for(const [key,value] of entries)localStorage.setItem(key,JSON.stringify(value));
+  backupStatus("WIEDERHERGESTELLT · "+entries.length+" DATENBEREICHE · APP BITTE NEU LADEN");
+  setTimeout(()=>location.reload(),900);
+ }catch(err){backupStatus("IMPORT FEHLGESCHLAGEN · "+err.message,true);}
+ finally{e.target.value="";}
+});
