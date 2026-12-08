@@ -27,7 +27,7 @@ async function lautRequest(method, route, body) {
   const token = readLautToken();
   if (!token) throw new Error("Bitte zuerst den laut.fm Radioadmin-Token in den Einstellungen speichern.");
   const [routePath, routeQuery] = String(route).split("?");
-  if (!/^\/[a-zA-Z0-9_{}\-/]+$/.test(routePath) || (routeQuery && !/^[a-zA-Z0-9_=%&.\-]+$/.test(routeQuery))) throw new Error("Ungültiger API-Pfad.");
+  if (!/^\/[a-zA-Z0-9_{},\-/]+$/.test(routePath) || (routeQuery && !/^[a-zA-Z0-9_=%&.\-]+$/.test(routeQuery))) throw new Error("Ungültiger API-Pfad.");
   const response = await fetch(LAUT_API + route, {
     method,
     headers: { Authorization: `Bearer ${token}`, Origin: "LautfmMCP", Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
