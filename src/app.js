@@ -917,7 +917,7 @@ async function loadLautAdminAnalytics(){
   if(!window.studioInfo?.laut){throw new Error("Radioadmin-Funktion ist nur in der Windows-Desktop-App verfügbar.");}
   const token=await laut.tokenStatus();if(!token.configured){throw new Error("Kein Radioadmin-Token gespeichert. Bitte im laut.fm Radioadmin-Bereich verbinden.");}
   const stations=await laut.stations(),list=Array.isArray(stations)?stations:(stations?.stations||[]);
-  const station=list.find(x=>String(x.name||"").toLowerCase()==="recklessrecords")||list[0];
+  const station=list.find(x=>String(x.name||"").toLowerCase()==="recklessrecords");
   if(!station?.id)throw new Error("RecklessRecords wurde im Radioadmin-Konto nicht gefunden.");
   const [stats,tracks]=await Promise.all([laut.listenerStats(Number(station.id)),laut.trackStats({stationId:Number(station.id)})]);
   analyticsMetricList("lautAdminMetrics",[
@@ -926,6 +926,7 @@ async function loadLautAdminAnalytics(){
    ["TLH (LETZTER TAG)",Object.values(stats.tlh_log||{}).slice(-1)[0]??"—"]
   ]);
   renderLogBars("lautAdminHistory",stats.switchons_log,"Switch-ons");
+  renderLogBars("lautAdminTLH",stats.tlh_log,"Total Listening Hours");
   const rows=Array.isArray(tracks)?tracks:[];
   $("lautTrackAnalytics").innerHTML=rows.slice(0,25).map(t=>'<div class="item"><strong>'+esc((t.artist?.name||t.artist_name||"Unbekannter Interpret")+" — "+(t.title||"Unbekannter Titel"))+'</strong><small>'+esc(t.started_at||"")+" · "+esc(t.listeners??"—")+" Hörer · "+(t.live?"LIVE":"AUTO-DJ")+'</small></div>').join("")||'<div class="empty">Keine Track-Statistik für heute verfügbar.</div>';
   if(status)status.textContent="RADIOADMIN VERBUNDEN · "+(station.name||"RECKLESSRECORDS")+" · DATEN AKTUALISIERT";
@@ -933,6 +934,7 @@ async function loadLautAdminAnalytics(){
   if(status)status.textContent="RADIOADMIN NICHT VERFÜGBAR · "+error.message;
   $("lautAdminMetrics").innerHTML=analyticsMetric("STATUS","Token / Station prüfen");
   $("lautAdminHistory").innerHTML='<div class="empty">Hörerhistorie ist erst nach Radioadmin-Anmeldung verfügbar.</div>';
+  $("lautAdminTLH").innerHTML='<div class="empty">Hörstundenverlauf ist erst nach Radioadmin-Anmeldung verfügbar.</div>';
   $("lautTrackAnalytics").innerHTML='<div class="empty">Trackstatistik ist erst nach Radioadmin-Anmeldung verfügbar.</div>';
  }
 }
