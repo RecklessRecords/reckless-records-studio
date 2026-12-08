@@ -32,3 +32,15 @@ Die Funktion prüft die Supabase-Sitzung und Teamrolle, legt einen Generierungsa
 - Für KI-Audio sind ein eigener ElevenLabs-API-Schlüssel und gegebenenfalls ein kostenpflichtiges Kontingent erforderlich.
 - Der Supabase-Plan muss Edge Functions und Storage in ausreichender Kapazität unterstützen.
 - Sendeautomation und Live-Stream-Ausgabe sind getrennte Komponenten. Ein Showplan oder KI-Jingle allein sendet noch nicht automatisch zum laut.fm-Livestream.
+
+
+## Version 0.0.1547 – Team Desk und Musikbibliothek
+
+- Team Desk: Owner/Admin können eine Einladung per E-Mail auslösen. Der eingeladene Nutzer setzt sein eigenes Passwort über Supabase Auth.
+- Die neue Edge Function `create-team-invite` prüft die Sitzung und Owner/Admin-Rolle serverseitig. Vergabe von Owner/Admin-Rollen ist über die UI gesperrt.
+- Für die Funktion muss `SUPABASE_SERVICE_ROLE_KEY` als Supabase Edge Function Secret gesetzt sein. Niemals diesen Schlüssel in die Desktop-App eintragen.
+- Deploy: `supabase functions deploy create-team-invite`
+- Musikbibliothek: mehrere einzelne Audiodateien oder ein vollständiger Ordner können in einem Batch importiert werden. Dateien bis 100 MB werden einzeln verarbeitet; fehlgeschlagene Dateien werden im Importstatus gezählt.
+- Offline-Importe landen in IndexedDB; bei aktiver Anmeldung werden Dateien in den privaten `rr-audio`-Bucket hochgeladen.
+- laut.fm-Sendeplan zeigt jetzt den Playlist-Namen neben der Playlist-ID; Playlist-Einträge zeigen Tracknamen, wenn die Radioadmin-API diese Metadaten liefert oder die Track-Suche eine eindeutige ID-Übereinstimmung findet. Andernfalls bleibt die Track-ID als Fallback sichtbar.
+- Show Planner zeigt neben dem Blocktitel auch den Moderator/Host direkt auf dem Zeitachsen-Block.
