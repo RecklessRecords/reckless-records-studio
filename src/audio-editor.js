@@ -531,6 +531,8 @@ function scheduleTrack(context, track, startAt, elapsed, masterBus) {
 
 async function play() {
   if (!tracks.length) { status('KEINE SPUREN · Bitte zuerst Audiodateien importieren.', true); return; }
+  const playableTracks = activeTracks();
+  if (!playableTracks.length) { status('KEINE HÖRBAREN SPUREN · Bitte Mute/Solo prüfen.', true); return; }
   if (playhead >= projectDuration()) playhead = 0;
   try {
     const context = getAudioContext();
@@ -542,8 +544,8 @@ async function play() {
     playbackStartedAt = startAt;
     playbackOrigin = playhead;
     isPlaying = true;
-    activeTracks().forEach((track) => scheduleTrack(context, track, startAt, playhead, masterBus));
-    status('WIEDERGABE LÄUFT · ' + activeTracks().length + ' AKTIVE SPUREN');
+    playableTracks.forEach((track) => scheduleTrack(context, track, startAt, playhead, masterBus));
+    status('WIEDERGABE LÄUFT · ' + playableTracks.length + ' AKTIVE SPUREN');
     const tick = () => {
       if (!isPlaying) return;
       playhead = playbackOrigin + Math.max(0, context.currentTime - playbackStartedAt);
