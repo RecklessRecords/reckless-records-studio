@@ -192,6 +192,7 @@
           <div class="panel-title">PROGRAMM-BLÖCKE</div>
           <div class="block-tool" draggable="true" data-type="Moderation"><b class="dot orange"></b> Moderation <small>HOST</small></div>
           <div class="block-tool" draggable="true" data-type="Song"><b class="dot green"></b> Song <small>MUSIC</small></div>
+          <div class="block-tool" draggable="true" data-type="Jingle"><b class="dot purple"></b> Jingle <small>ID</small></div>
           <div class="block-tool" draggable="true" data-type="Werbung"><b class="dot yellow"></b> Werbung <small>AD</small></div>
           <div class="block-tool" draggable="true" data-type="News"><b class="dot blue"></b> News <small>NEWS</small></div>
           <div class="block-tool" draggable="true" data-type="Traffic"><b class="dot purple"></b> Traffic <small>INFO</small></div>
@@ -203,7 +204,7 @@
           <form id="showForm">
             <label>BLOCK-TITEL<input id="showTitle" required placeholder="z. B. Moderation 1"></label>
             <div class="two"><label>START<input id="showTime" type="time" value="18:00" required></label><label>DAUER<select id="showDuration"><option value="5">5 Min.</option><option value="10" selected>10 Min.</option><option value="15">15 Min.</option><option value="30">30 Min.</option><option value="60">60 Min.</option></select></label></div>
-            <label>BLOCK-TYP<select id="showType"><option>Moderation</option><option>Song</option><option>Werbung</option><option>News</option><option>Traffic</option><option>Interview</option></select></label>
+            <label>BLOCK-TYP<select id="showType"><option>Moderation</option><option>Song</option><option>Jingle</option><option>Werbung</option><option>News</option><option>Traffic</option><option>Interview</option></select></label>
             <label>MODERATOR / NOTIZ<input id="showHost" placeholder="DJ, Gast oder Hinweis"></label>
             <button class="glowbtn full">＋ BLOCK HINZUFÜGEN</button>
           </form>
@@ -211,6 +212,13 @@
         <div class="timeline-panel panel">
           <div class="timeline-head"><div><small>ZEITPLAN / TAGESÜBERSICHT</small><h2>Reckless Records Mix-Kat</h2></div><div class="timeline-tools"><button class="mini" id="prevDay">‹</button><input id="planDate" class="date-compact" type="date"><button class="mini" id="nextDay">›</button><button class="mini" id="autoArrange">AUTO-PLAN</button><button class="mini" id="exportPlan">PLAN EXPORTIEREN</button><span class="live-pill">● LOCAL PLAN</span></div></div>
           <div class="template-bar"><select id="templateSelect"><option value="">SENDUNGS-VORLAGE WÄHLEN</option></select><button class="mini" id="saveTemplate">VORLAGE SPEICHERN</button><button class="mini" id="loadTemplate">VORLAGE LADEN</button></div>
+          <div class="ai-plan-panel">
+            <div class="ai-plan-heading"><div><small>ASSISTED PROGRAMMING</small><h3>KI-TAGESPLANER</h3><p>Ganztägige Planung mit Musikrotation, Jingles, Werbespots und festen Liveshow-Slots. Jeder Block bleibt danach frei verschiebbar und bearbeitbar.</p></div><span class="ai-plan-tag">EDITIERBAR</span></div>
+            <div class="ai-plan-fields"><label>SENDUNG<input id="aiPlanTitle" value="Reckless Records Tagesprogramm"></label><label>START<input id="aiPlanStart" type="time" value="08:00"></label><label>ENDE<input id="aiPlanEnd" type="time" value="23:59"></label></div>
+            <div class="ai-plan-options"><label><input id="aiPlanTopHour" type="checkbox" checked> News ab Punkt :00 und Server-Traffic direkt danach</label><label><input id="aiPlanCommercialBreaks" type="checkbox" checked> Jingle + Werbung alle 30 Minuten, vor der vollen Stunde</label></div>
+            <div class="ai-plan-actions"><button class="glowbtn" type="button" id="generateAiDayPlan">✧ GANZEN TAG PLANEN</button><span id="aiPlanStatus">Bereit · nutzt deine Bibliothek und private Audio-Dateien.</span></div>
+            <small class="ai-plan-note">Die aktuelle Planungslogik arbeitet lokal mit festen Sende-Regeln und deinen Bibliotheken; ein externer KI-Textdienst ist dafür nicht erforderlich. Den fertigen Plan kannst du anschließend wie gewohnt ändern.</small>
+          </div>
           <div class="planner-hourbar"><span>STUNDEN</span><div id="plannerHourTabs" class="planner-hour-tabs"></div></div>
           <div class="planner-edit-tools"><button class="mini" id="calculateTransitions">ÜBERGÄNGE BERECHNEN</button><button class="mini" id="smoothPlanTimes">ZEITEN GLÄTTEN</button><span id="plannerActionStatus">Blöcke lassen sich frei über den gesamten Tag verschieben.</span></div>
           <div id="scheduleWarning" class="schedule-warning" hidden></div>
@@ -220,7 +228,7 @@
         <aside class="block-details">
           <div class="panel"><div class="panel-title">BLOCK DETAILS</div><div id="blockDetails" class="empty">Wähle einen Block in der Zeitachse aus, um Details zu sehen.</div></div>
           <div class="panel"><div class="panel-title">BLOCK-STATISTIK</div><div id="blockStats"></div></div>
-          <div class="panel"><div class="panel-title">BLOCK-TYPEN</div><div class="legend"><span><i class="dot green"></i> Song</span><span><i class="dot orange"></i> Moderation</span><span><i class="dot yellow"></i> Werbung</span><span><i class="dot blue"></i> News</span><span><i class="dot purple"></i> Traffic</span><span><i class="dot pink"></i> Interview</span></div></div>
+          <div class="panel"><div class="panel-title">BLOCK-TYPEN</div><div class="legend"><span><i class="dot green"></i> Song</span><span><i class="dot orange"></i> Moderation</span><span><i class="dot yellow"></i> Werbung</span><span><i class="dot blue"></i> News</span><span><i class="dot purple"></i> Traffic</span><span><i class="dot purple"></i> Jingle</span><span><i class="dot pink"></i> Interview</span></div></div>
         </aside>
       </div>
     </section>
@@ -348,7 +356,8 @@
         <div class="panel">
           <div class="panel-title">SENDEPLAN-KOPPLUNG</div>
           <label class="automation-checkbox"><input type="checkbox" id="autoDjScheduleGuard"> Show Planner steuert Auto-DJ</label>
-          <p class="muted tiny">Wenn aktiviert, startet die automatische Rotation nur in aktiven Programmblöcken vom Typ „Song“. Ein laufender Titel darf zu Ende spielen; danach wartet die Regie auf den nächsten passenden Block.</p>
+          <label class="automation-checkbox"><input type="checkbox" id="autoDjAutoBreaks" checked> Geplante Jingles und Werbeblöcke automatisch ausspielen</label>
+          <p class="muted tiny">Musik läuft in Song-Blöcken. Verknüpfte Jingles und Werbespots werden an ihren geplanten Slots abgespielt; bei News und Server-Traffic pausiert die Rotation exakt zum geplanten Zeitpunkt.</p>
           <div class="automation-current-show">
             <small>AKTIVER PROGRAMMBLOCK</small>
             <strong id="autoDjCurrentShow">Kein aktiver Block</strong>
