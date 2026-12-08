@@ -413,18 +413,15 @@ async function loadLautPlaylistDetail(){
   $("lautDeletePlaylist").onclick=async()=>{if(!confirm("Playlist endgültig bei laut.fm löschen?"))return;try{await laut.deletePlaylist({stationId:lautStationId(),playlistId:selectedLautPlaylist});selectedLautPlaylist=null;$("lautPlaylistDetail").textContent="Playlist gelöscht.";await loadLautPlaylists();}catch(e){alert(lautErr(e));}};
   document.querySelectorAll("[data-remove-track]").forEach(btn=>btn.onclick=async()=>{if(!confirm("Track aus Playlist entfernen?"))return;try{await laut.removeTrack({stationId:lautStationId(),playlistId:selectedLautPlaylist,trackId:Number(btn.dataset.removeTrack)});await loadLautPlaylistDetail();await loadLautPlaylists();}catch(e){alert(lautErr(e));}});
   const unresolved=entries.filter(en=>!(en.track?.title||en.song?.title||en.title||en.track?.name||en.song?.name));
-  for(let offset=0;offset<Math.min(unresolved.length,80);offset+=5){
-   const batch=unresolved.slice(offset,offset+5);
-   await Promise.all(batch.map(async en=>{
-    try{
-     const result=await laut.searchTracks({stationId:lautStationId(),query:String(en.track_id)});
-     const rows=Array.isArray(result)?result:(result?.tracks||[]);
-     const match=rows.find(t=>Number(t.id)===Number(en.track_id));
-     if(!match)return;
-     const row=$("lautTrackEntries").querySelector('[data-track-id="'+Number(en.track_id)+'"] .laut-track-label');
-     if(row)row.innerHTML="<b>"+esc(match.title||"Unbekannter Titel")+"</b><small>"+esc(match.artist||"Unbekannter Interpret")+" · ID "+Number(match.id)+"</small>";
-    }catch(error){console.warn("laut.fm Track-Metadaten nicht verfügbar:",en.track_id,error);}
-   }));
+  if(unresolved.length&&window.studioInfo?.laut?.tracksByIds){
+   try{
+    const response=await laut.tracksByIds({stationId:lautStationId(),trackIds:unresolved.map(en=>Number(en.track_id)).filter(Number.isInteger)});
+    const tracks=Array.isArray(response)?response:(response?.tracks||[]);
+    for(const track of tracks){
+     const row=$("lautTrackEntries").querySelector('[data-track-id="'+Number(track.id)+'"] .laut-track-label');
+     if(row)row.innerHTML="<b>"+esc(track.title||"Unbekannter Titel")+"</b><small>"+esc(track.artist?.name||track.artist_name||"Unbekannter Interpret")+" · ID "+Number(track.id)+"</small>";
+    }
+   }catch(error){console.warn("laut.fm Track-Metadaten nicht verfügbar:",error);}
   }
   let order=entries.map(en=>Number(en.track_id));
   const redrawOrder=()=>{const box=$("lautTrackEntries");box.querySelectorAll("[data-track-row]").forEach((row,i)=>{row.dataset.trackRow=i;row.querySelector("span:nth-child(2)").innerHTML="Track-ID <b>"+order[i]+"</b>";row.querySelector("[data-track-up]").disabled=i===0;row.querySelector("[data-track-down]").disabled=i===order.length-1;row.querySelector("[data-track-up]").dataset.trackUp=i;row.querySelector("[data-track-down]").dataset.trackDown=i;});};
