@@ -15,6 +15,7 @@ The Audio Production Suite adds a first local-first multitrack production worksp
 - Mute and solo controls.
 - Real-time multitrack playback using the Web Audio API.
 - Save and reopen project metadata and source files in IndexedDB.
+- Automatically save project changes locally after a short pause; starting a new project first saves the current one.
 - Render a stereo PCM WAV mixdown (up to 15 minutes) with peak protection before 16-bit PCM encoding.
 - Add a rendered WAV mixdown back to the existing music library. If signed in, the current library bridge uploads it to the private Supabase bucket; otherwise it is saved locally.
 
