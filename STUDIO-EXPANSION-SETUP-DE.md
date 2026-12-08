@@ -1,27 +1,34 @@
 # Reckless Records Studio – Erweiterte Cloud- und Audiofunktionen
 
-## Migration
+## Datenbankmigrationen
 
-Im Supabase Dashboard des Projekts den SQL Editor öffnen und den vollständigen Inhalt von `supabase/studio-cloud-expansion.sql` ausführen.
+Im Supabase Dashboard den SQL Editor öffnen und die Migrationen in dieser Reihenfolge vollständig ausführen:
 
-Die Migration ergänzt:
-- Löschmarkierung und Aktualisierungszeit für gemeinsam genutzte Sendungen
-- zentrale Werbekampagnen
-- private Audio-Generierungsaufträge
+1. `supabase/studio-cloud-expansion.sql`
+2. `supabase/jingle-generation-expansion.sql`
+
+Die Migrationen ergänzen gemeinsam genutzte Sendungsdaten, Werbekampagnen, private Audio-Generierungsaufträge und die Metadaten für Jingle-Struktur, Stimmcharakter und Ziel-Länge.
 
 ## KI-Stimmenproduktion aktivieren
 
-Der Jingle Maker erhält einen sicheren Supabase Edge Function-Endpunkt. Der ElevenLabs-Schlüssel gehört ausschließlich als Server-Secret in Supabase und niemals in die Desktop-App.
+Der Jingle Maker verwendet die Supabase Edge Function `jingle-generate`. Der ElevenLabs-Schlüssel gehört ausschließlich als Server-Secret in Supabase und niemals in die Desktop-App, den Renderer oder GitHub.
 
-1. Edge Function `jingle-generate` deployen.
-2. Im Supabase-Projekt unter Edge Functions / Secrets den Wert `ELEVENLABS_API_KEY` setzen.
-3. Funktion mit dem Projekt verbinden; `SUPABASE_URL` und `SUPABASE_ANON_KEY` werden von Supabase bereitgestellt.
-4. Benutzer müssen im Studio angemeldet sein und eine Teamrolle besitzen.
+1. Sicherstellen, dass beide Datenbankmigrationen erfolgreich ausgeführt wurden.
+2. Die Edge Function aus `supabase/functions/jingle-generate/index.ts` in das verbundene Supabase-Projekt deployen (Supabase CLI: `supabase functions deploy jingle-generate`).
+3. Im Supabase-Projekt unter **Edge Functions → Secrets** das Secret `ELEVENLABS_API_KEY` setzen. Alternativ über die CLI: `supabase secrets set ELEVENLABS_API_KEY=DEIN_ELEVENLABS_API_KEY`.
+4. Die Studio-App mit einem Supabase-Konto anmelden, dessen Profilrolle `owner`, `admin`, `editor` oder `dj` ist.
+5. Im AI Jingle Maker einen Text, eine ElevenLabs Voice-ID, eine Struktur und einen Stimmcharakter wählen und **Private KI-Sprachversion generieren** ausführen.
 
-Die Funktion erzeugt eine gesprochene Radiostimme als MP3, speichert diese im privaten Bucket `studio-media` und legt einen Medieneintrag an. Das ist zunächst Sprachproduktion (TTS), keine vollständige Musikkomposition. Die erzeugten Audios werden nicht veröffentlicht.
+Die Funktion prüft die Supabase-Sitzung und Teamrolle, legt einen Generierungsauftrag an, ruft ElevenLabs Text-to-Speech auf, speichert das MP3 im privaten Bucket `studio-media` und erstellt einen privaten Medieneintrag. Bei Fehlern wird der Auftrag als fehlgeschlagen markiert; bereits hochgeladene Dateien werden soweit möglich wieder entfernt.
 
-## Wichtige Grenzen
+## Funktionsumfang und Grenzen
 
+- Diese Integration erzeugt gesprochene KI-Radiostimmen als MP3 (Text-to-Speech).
+- Die Ziel-Länge ist ein Richtwert; die tatsächliche Dauer hängt vom Text und der Sprechgeschwindigkeit ab.
+- Die konkrete Sprecherstimme wird durch die eingegebene ElevenLabs Voice-ID bestimmt.
+- Der Stimmcharakter steuert die ElevenLabs-Sprechparameter. Stil und Jingle-Struktur werden als Produktionsmetadaten am Auftrag gespeichert.
+- Es entstehen noch keine komponierte Musik, echte Gesangsspuren, Duette, Chöre oder automatisch gemischten Soundeffekte. Diese können anschließend im Audio Production Studio ergänzt werden.
+- Die erzeugten Dateien bleiben im privaten Supabase-Bucket und werden nicht automatisch veröffentlicht.
+- Für KI-Audio sind ein eigener ElevenLabs-API-Schlüssel und gegebenenfalls ein kostenpflichtiges Kontingent erforderlich.
 - Der Supabase-Plan muss Edge Functions und Storage in ausreichender Kapazität unterstützen.
-- Für KI-Audio ist ein eigener ElevenLabs-API-Schlüssel und ggf. ein kostenpflichtiges Kontingent erforderlich.
-- Sendeautomation und Live-Stream-Ausgabe sind getrennte Komponenten. Ein Showplan allein sendet noch nicht automatisch zu laut.fm.
+- Sendeautomation und Live-Stream-Ausgabe sind getrennte Komponenten. Ein Showplan oder KI-Jingle allein sendet noch nicht automatisch zum laut.fm-Livestream.
