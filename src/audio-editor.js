@@ -361,18 +361,13 @@ function bindTrackEvents() {
       const track = tracks.find((item) => item.id === button.dataset.id);
       if (!track) return;
       if (isPlaying) stopPlayback(false);
-      captureHistory();
-      if (button.dataset.action === 'remove') {
-        stopPlayback();
-        tracks = tracks.filter((item) => item.id !== track.id);
-      } else if (button.dataset.action === 'mute') track.muted = !track.muted;
-      else if (button.dataset.action === 'solo') track.solo = !track.solo;
-      else if (button.dataset.action === 'split') {
+      if (button.dataset.action === 'split') {
         const timelineEnd = track.offset + (track.trimEnd - track.trimStart);
         if (playhead <= track.offset + 0.05 || playhead >= timelineEnd - 0.05) {
           status('TEILEN NICHT MÖGLICH · Abspielkopf muss innerhalb des Clips liegen.', true);
           return;
         }
+        captureHistory();
         stopPlayback(false);
         const sourceSplit = track.trimStart + (playhead - track.offset);
         const rightClip = {
@@ -390,6 +385,13 @@ function bindTrackEvents() {
         status('CLIP GETEILT · ' + track.name + ' bei ' + formatTime(playhead));
         scheduleProjectAutosave();
         return;
+      } else {
+        captureHistory();
+        if (button.dataset.action === 'remove') {
+          stopPlayback();
+          tracks = tracks.filter((item) => item.id !== track.id);
+        } else if (button.dataset.action === 'mute') track.muted = !track.muted;
+        else if (button.dataset.action === 'solo') track.solo = !track.solo;
       }
       render();
       scheduleProjectAutosave();
