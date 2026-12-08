@@ -691,8 +691,8 @@ $("musicForm")?.addEventListener("submit",async e=>{
 $("musicPlay")?.addEventListener("click",async()=>{
  rrAutoDjManualPause=false;
  if(rrAudio?.src&&rrAudio.paused&&!rrAudio.ended){try{await rrAudio.play();}catch(e){$("musicNowPlaying").textContent="WIEDERGABE FEHLER · "+e.message;}renderAutomationDesk();return;}
- if(rrQueue.length){const idx=rrQueue.shift();rrWrite("rr_music_queue",rrQueue);renderMusic();playTrack(idx);return;}
- if(rrTracks.length)playTrack(0);else $("musicNowPlaying").textContent="ZUERST Tracks importieren.";
+ if(rrQueue.length){const idx=rrQueue.shift();rrWrite("rr_music_queue",rrQueue);renderMusic();playTrack(idx,rrAutoDjEnabled);renderAutomationDesk();return;}
+ if(rrTracks.length)playTrack(0,rrAutoDjEnabled);else $("musicNowPlaying").textContent="ZUERST Tracks importieren.";
 });
 $("musicPause")?.addEventListener("click",()=>{rrAutoDjManualPause=true;rrAudio?.pause();renderAutomationDesk();});
 $("musicNext")?.addEventListener("click",()=>rrPlayNext());
@@ -732,12 +732,13 @@ function renderAutomationDesk(){
  else rrAutomationStatus("PLAN-GUARD AKTIV · Wartet auf einen Song-Block; laufender Titel darf zu Ende spielen.");
 }
 function rrAutoDjTick(){
- if(!rrAutoDjEnabled||!rrAutoDjScheduleGuard)return;
- const block=rrCurrentShowBlock();
- const key=block?([block.date,block.time,block.title,block.type].join("|")):"no-active-block";
- if(key!==rrAutoDjLastBlockKey){
-  rrAutoDjLastBlockKey=key;
-  if(block?.type==="Song"&&rrAudio?.paused&&!rrAutoDjPending&&!rrAutoDjManualPause)rrPlayNext();
+ if(rrAutoDjEnabled&&rrAutoDjScheduleGuard){
+  const block=rrCurrentShowBlock();
+  const key=block?([block.date,block.time,block.title,block.type].join("|")):"no-active-block";
+  if(key!==rrAutoDjLastBlockKey){
+   rrAutoDjLastBlockKey=key;
+   if(block?.type==="Song"&&rrAudio?.paused&&!rrAutoDjPending&&!rrAutoDjManualPause)rrPlayNext();
+  }
  }
  if($("automation")?.classList.contains("active"))renderAutomationDesk();
 }
