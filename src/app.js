@@ -742,7 +742,7 @@ function rrAutoDjTick(){
  if($("automation")?.classList.contains("active"))renderAutomationDesk();
 }
 function rrPlayNext(){
- if(rrAutoDjScheduleGuard&&!rrAutoDjAllowed()){
+ if(rrAutoDjEnabled&&rrAutoDjScheduleGuard&&!rrAutoDjAllowed()){
   $("musicNowPlaying").textContent="AUTO-DJ WARTET · Show Planner hat aktuell keinen Song-Block.";
   renderAutomationDesk();return;
  }
@@ -775,8 +775,8 @@ function rrPlayNext(){
 $("autoDjStart")?.addEventListener("click",()=>{
  rrAutoDjEnabled=true;rrAutoDjManualPause=false;
  renderAutomationDesk();
- if(rrAutoDjAllowed())rrPlayNext();
- else rrAutomationStatus("AUTO-DJ AKTIVIERT · Wartet auf einen aktiven Song-Block im Show Planner.");
+ if(!rrAudio||rrAudio.paused||rrAudio.ended){if(rrAutoDjAllowed())rrPlayNext();else rrAutomationStatus("AUTO-DJ AKTIVIERT · Wartet auf einen aktiven Song-Block im Show Planner.");}
+ else rrAutomationStatus("AUTO-DJ AKTIVIERT · Der laufende Titel spielt zu Ende; danach übernimmt die Rotation.");
 });
 $("autoDjStop")?.addEventListener("click",()=>{
  rrAutoDjEnabled=false;rrAutoDjManualPause=false;rrAutoDjPending=false;rrAudio?.pause();
