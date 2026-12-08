@@ -572,7 +572,7 @@ const rrWrite=(key,value)=>localStorage.setItem(key,JSON.stringify(value));
 let rrTracks=rrRead("rr_music"),rrQueue=rrRead("rr_music_queue"),rrHistory=rrRead("rr_play_history"),rrCues=rrRead("rr_cues"),rrHotkeys=rrRead("rr_hotkeys"),rrAds=rrRead("rr_ad_campaigns");
 const rrAudio=$("studioAudio");let rrAudioUrls=new Map(),rrQueueIndex=0,rrCountdownTimer=null,rrCountdownEnd=0,rrLastTrackIds=[];
 let rrAutoDjEnabled=false,rrAutoDjScheduleGuard=rrRead("rr_auto_dj_schedule_guard",false)===true,rrAutoDjAvoidRepeats=Math.max(0,Math.min(20,Number(rrRead("rr_auto_dj_avoid_repeats",5))||0));
-let rrAutoDjManualPause=false,rrAutoDjPending=false,rrAutoDjLastBlockKey="";
+let rrAutoDjManualPause=false,rrAutoDjPending=false,rrAutoDjLastBlockKey="",rrAutoDjRetryAt=0;
 
 const RR_AUDIO_DB="reckless-audio-v1";
 function rrOpenAudioDb(){return new Promise((resolve,reject)=>{const req=indexedDB.open(RR_AUDIO_DB,1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains("blobs"))req.result.createObjectStore("blobs");};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
@@ -666,6 +666,7 @@ async function playTrack(index, autoStart=false){
   renderAutomationDesk();
  }catch(e){
   rrAutoDjPending=false;
+  if(autoStart)rrAutoDjRetryAt=Date.now()+5000;
   $("musicNowPlaying").textContent="PLAYOUT FEHLER · "+e.message;
   renderAutomationDesk();
  }
@@ -732,12 +733,14 @@ function renderAutomationDesk(){
  else rrAutomationStatus("PLAN-GUARD AKTIV · Wartet auf einen Song-Block; laufender Titel darf zu Ende spielen.");
 }
 function rrAutoDjTick(){
- if(rrAutoDjEnabled&&rrAutoDjScheduleGuard){
-  const block=rrCurrentShowBlock();
-  const key=block?([block.date,block.time,block.title,block.type].join("|")):"no-active-block";
-  if(key!==rrAutoDjLastBlockKey){
-   rrAutoDjLastBlockKey=key;
-   if(block?.type==="Song"&&rrAudio?.paused&&!rrAutoDjPending&&!rrAutoDjManualPause)rrPlayNext();
+ if(rrAutoDjEnabled){
+  if(rrAutoDjScheduleGuard){
+   const block=rrCurrentShowBlock();
+   const key=block?([block.date,block.time,block.title,block.type].join("|")):"no-active-block";
+   if(key!==rrAutoDjLastBlockKey)rrAutoDjLastBlockKey=key;
+  }
+  if(rrAutoDjAllowed()&&rrAudio?.paused&&!rrAutoDjPending&&!rrAutoDjManualPause&&Date.now()>=rrAutoDjRetryAt){
+   rrPlayNext();
   }
  }
  if($("automation")?.classList.contains("active"))renderAutomationDesk();
@@ -760,13 +763,14 @@ function rrPlayNext(){
   eligible=rrTracks.map((t,i)=>({...t,index:i,key:t.cloudId||t.localBlobKey||i})).filter(t=>t.rotation!=="library");
  }
  if(!eligible.length){
+  rrAutoDjRetryAt=Date.now()+5000;
   $("musicNowPlaying").textContent="AUTO-DJ · KEINE TRACKS FÜR DIE ROTATION FREIGEGEBEN";
   renderAutomationDesk();return;
  }
  const rank={power:5,A:4,B:3,C:2,recurrent:1};
  const pool=eligible.map(t=>({...t,weight:rank[t.rotation]||1})).filter(t=>t.weight>0);
  const total=pool.reduce((sum,t)=>sum+t.weight,0);
- if(!pool.length||total<=0){$("musicNowPlaying").textContent="AUTO-DJ · KEINE GÜLTIGE ROTATION";renderAutomationDesk();return;}
+ if(!pool.length||total<=0){rrAutoDjRetryAt=Date.now()+5000;$("musicNowPlaying").textContent="AUTO-DJ · KEINE GÜLTIGE ROTATION";renderAutomationDesk();return;}
  let ticket=Math.random()*total,pick=pool[0];
  for(const candidate of pool){ticket-=candidate.weight;if(ticket<=0){pick=candidate;break;}}
  rrLastTrackIds.push(pick.key);
@@ -774,13 +778,13 @@ function rrPlayNext(){
  playTrack(pick.index,true);
 }
 $("autoDjStart")?.addEventListener("click",()=>{
- rrAutoDjEnabled=true;rrAutoDjManualPause=false;
+ rrAutoDjEnabled=true;rrAutoDjManualPause=false;rrAutoDjRetryAt=0;
  renderAutomationDesk();
  if(!rrAudio||rrAudio.paused||rrAudio.ended){if(rrAutoDjAllowed())rrPlayNext();else rrAutomationStatus("AUTO-DJ AKTIVIERT · Wartet auf einen aktiven Song-Block im Show Planner.");}
  else rrAutomationStatus("AUTO-DJ AKTIVIERT · Der laufende Titel spielt zu Ende; danach übernimmt die Rotation.");
 });
 $("autoDjStop")?.addEventListener("click",()=>{
- rrAutoDjEnabled=false;rrAutoDjManualPause=false;rrAutoDjPending=false;rrAudio?.pause();
+ rrAutoDjEnabled=false;rrAutoDjManualPause=false;rrAutoDjPending=false;rrAutoDjRetryAt=0;rrAudio?.pause();
  $("musicNowPlaying").textContent="AUTO-DJ GESTOPPT · lokale Wiedergabe pausiert.";
  renderAutomationDesk();
 });
