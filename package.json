@@ -33,8 +33,7 @@
       "allowToChangeInstallationDirectory": true,
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
-      "include": "build/installer.nsh",
-      "installerHeader": "build/installer-header.bmp"
+      "include": "build/installer.nsh"
     },
     "publish": [
       {
