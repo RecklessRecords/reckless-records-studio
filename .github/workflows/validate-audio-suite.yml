@@ -62,7 +62,7 @@ jobs:
       - name: Upload Windows installer for manual testing
         uses: actions/upload-artifact@v4
         with:
-          name: Reckless-Records-Studio-Windows-${{ github.ref_name }}-${{ github.run_number }}
+          name: Reckless-Records-Studio-Windows-${{ github.run_number }}
           path: release/*.exe
           if-no-files-found: error
           retention-days: 90
