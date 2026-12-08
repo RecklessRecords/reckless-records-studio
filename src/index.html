@@ -150,6 +150,7 @@
           </div>
           <div class="panel"><div class="panel-title">PLAYLIST DETAILS</div><div id="lautPlaylistDetail" class="empty">Wähle links eine Playlist aus.</div>
             <form id="lautAddTrackForm" class="laut-create"><div class="panel-title">TRACK ÜBER ID HINZUFÜGEN</div><label>LAUT.FM TRACK-ID<input id="lautTrackId" type="number" min="1" required placeholder="Track-ID"></label><button class="glowbtn full">TRACK HINZUFÜGEN</button><p class="muted tiny">Die API nimmt hier eine Track-ID entgegen. Eine Track-Suche und Audio-Upload-Oberfläche können separat ergänzt werden.</p></form>
+             <form id="lautUploadTrackForm" class="laut-create"><div class="panel-title">MP3 DIREKT ZU LAUT.FM HOCHLADEN</div><label>MP3-DATEI<input id="lautUploadFile" type="file" accept=".mp3,audio/mpeg" required></label><label>TITEL<input id="lautUploadTitle" placeholder="Songtitel" required></label><label>INTERPRET<input id="lautUploadArtist" placeholder="Interpret" required></label><label class="inline-check"><input id="lautUploadRights" type="checkbox" required> Ich bestätige, dass ich die laut.fm-Uploadbedingungen erfülle und die Rechte am Track besitze.</label><button class="glowbtn full">ZU LAUT.FM HOCHLADEN</button><p id="lautUploadStatus" class="muted tiny">Nur rechtmäßig besessene, offizielle Veröffentlichungen hochladen. MP3 bis 100 MB.</p></form>
           </div>
         </div>
       </div>
