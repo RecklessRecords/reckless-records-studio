@@ -692,6 +692,12 @@ async function saveProject(autosave = false) {
 async function loadProject() {
   const id = $('aepProjectSelect').value;
   if (!id) { status('BITTE EIN GESPEICHERTES PROJEKT AUSWÄHLEN.', true); return; }
+  try {
+    if (tracks.length || currentProjectId) await saveProject(true);
+  } catch (error) {
+    status('AKTUELLES PROJEKT KANN NICHT GESICHERT WERDEN · ' + error.message, true);
+    return;
+  }
   if (autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = null; }
   stopPlayback(true);
   try {
