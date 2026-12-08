@@ -820,7 +820,7 @@ async function loadProject() {
       const blob = await dbGet(STORE_BLOBS, metadata.blobKey);
       if (!blob) throw new Error('Audiodatei fehlt: ' + metadata.name + '. Projektdateien sind lokal an diesen PC gebunden.');
       const buffer = await decodeBlob(blob);
-      restored.push({...metadata, buffer});
+      restored.push({...metadata, pan: Number.isFinite(metadata.pan) ? Math.max(-1, Math.min(1, metadata.pan)) : 0, buffer});
     }
     tracks = restored;
     currentProjectId = project.id;
