@@ -860,16 +860,16 @@ function rrPlayNext(){
  const avoid=rrAutoDjAvoidRepeats;
  const recent=avoid?new Set(rrLastTrackIds.slice(-avoid)) : new Set();
  let eligible=rrTracks.map((t,i)=>({...t,index:i,key:t.cloudId||t.localBlobKey||i}))
-  .filter(t=>t.rotation!=="library"&&!recent.has(t.key));
+  .filter(t=>!recent.has(t.key));
  if(!eligible.length&&avoid>0){
-  eligible=rrTracks.map((t,i)=>({...t,index:i,key:t.cloudId||t.localBlobKey||i})).filter(t=>t.rotation!=="library");
+  eligible=rrTracks.map((t,i)=>({...t,index:i,key:t.cloudId||t.localBlobKey||i}));
  }
  if(!eligible.length){
   rrAutoDjRetryAt=Date.now()+5000;
   $("musicNowPlaying").textContent="AUTO-DJ · KEINE TRACKS FÜR DIE ROTATION FREIGEGEBEN";
   renderAutomationDesk();return;
  }
- const rank={power:5,A:4,B:3,C:2,recurrent:1};
+ const rank={power:5,A:4,B:3,C:2,recurrent:1,library:1};
  const pool=eligible.map(t=>({...t,weight:rank[t.rotation]||1})).filter(t=>t.weight>0);
  const total=pool.reduce((sum,t)=>sum+t.weight,0);
  if(!pool.length||total<=0){rrAutoDjRetryAt=Date.now()+5000;$("musicNowPlaying").textContent="AUTO-DJ · KEINE GÜLTIGE ROTATION";renderAutomationDesk();return;}
