@@ -2,6 +2,7 @@
 <html lang="de">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Reckless Records Studio</title><link rel="stylesheet" href="style.css"></head>
 <body>
+<div class="cinema-backdrop" aria-hidden="true"><iframe src="https://www.youtube-nocookie.com/embed/Me2ATrIklJA?autoplay=1&mute=1&controls=0&loop=1&playlist=Me2ATrIklJA&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3&disablekb=1" title="Reckless Records Hintergrundvideo" tabindex="-1" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe><div class="cinema-shade"></div></div>
 <div id="loginGate" class="login-gate">
   <div class="login-card">
     <div class="brand login-brand"><img class="brand-logo" src="/assets/reckless-records-logo.webp" alt="Reckless Records Logo"><div><b>RECKLESS RECORDS</b><small>STUDIO ACCESS CONTROL</small></div></div>
@@ -12,7 +13,7 @@
       <label>PASSWORT<input id="loginPassword" type="password" required autocomplete="current-password" placeholder="Dein Supabase-Passwort"></label>
       <button class="glowbtn full" id="loginButton">SICHER ANMELDEN ↗</button>
     </form>
-    <div class="login-update-panel"><div class="login-update-head"><span class="live-dot"></span><b>APP UPDATE CENTER</b><button type="button" id="loginUpdateCheck">JETZT PRÜFEN ↻</button></div><div id="loginUpdateStatus">UPDATE-SUCHE WIRD GESTARTET …</div><div class="update-progress"><span id="loginUpdateProgress"></span></div></div>
+    <div class="login-update-panel"><div class="update-panel-title"><span class="update-orbit">↻</span><div><b>RECKLESS UPDATE CENTER</b><small>SECURE RELEASE CHANNEL · WINDOWS</small></div><span class="update-ready">LIVE</span></div><div class="login-update-head"><span class="live-dot"></span><b>APP UPDATE CENTER</b><button type="button" id="loginUpdateCheck">JETZT PRÜFEN ↻</button></div><div id="loginUpdateStatus">UPDATE-SUCHE WIRD GESTARTET …</div><div class="update-progress"><span id="loginUpdateProgress"></span></div><div class="update-panel-foot"><span>● AUTOMATISCHE UPDATES</span><span>RECKLESS RECORDS STUDIO</span></div></div>
     <div id="loginStatus" class="login-status">SUPABASE AUTHENTICATION · HTTPS</div>
     <small class="login-note">Dein Passwort wird nicht lokal gespeichert. Die Anmeldung erfolgt verschlüsselt über Supabase.</small>
   </div>
