@@ -23,6 +23,8 @@ contextBridge.exposeInMainWorld("studioInfo", {
     moveTrack: data => ipcRenderer.invoke("laut:move-track", data),
     reorderTracks: data => ipcRenderer.invoke("laut:reorder-tracks", data),
     uploadTrack: data => ipcRenderer.invoke("laut:upload-track", data),
+    listenerStats: stationId => ipcRenderer.invoke("laut:listener-stats", stationId),
+    trackStats: data => ipcRenderer.invoke("laut:track-stats", data),
     schedule: stationId => ipcRenderer.invoke("laut:schedule", stationId),
     updateSchedule: data => ipcRenderer.invoke("laut:update-schedule", data)
   },
