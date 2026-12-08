@@ -885,7 +885,9 @@ function renderAnalyticsExternalLinks(){
   ["MeinRadioPlayer","https://meinradioplayer.de/recklessrecords","Aktueller Titel und zuletzt gespielte Songs","PLAYER / HISTORY"],
   ["Online Radio Box","https://onlineradiobox.com/de/recklessrecords/playlist/","Playlist-Historie der letzten sieben Tage","PLAYLIST / EXTERN"],
   ["radio.de","https://www.radio.de/s/lautfm-recklessrecords","Zusätzlicher Sender-Eintrag","DIRECTORY"],
-  ["RecklessRecords Website","https://recklessrecords.de/","Eigene Website · Events, News und Community","OWN WEBSITE"]
+  ["RecklessRecords Website","https://recklessrecords.de/","Eigene Website · Events, News und Community","OWN WEBSITE"],
+  ["TuneIn","https://tunein.com/radio/Recklessrecords-s317898/","Zusätzlicher internationaler Sender-Eintrag","DIRECTORY"],
+  ["SoundNode","https://soundnode.de/sender/recklessrecords/","Senderprofil · Hessen, Deutschland","DIRECTORY"]
  ];
  $("recklessExternalSources").innerHTML=links.map(([name,url,desc,tag])=>'<a class="external-source" href="'+url+'" target="_blank" rel="noopener noreferrer"><span><b>'+esc(name)+'</b><small>'+esc(desc)+'</small></span><em>'+esc(tag)+' ↗</em></a>').join("");
 }
