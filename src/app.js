@@ -679,6 +679,7 @@ async function playTrack(index, autoStart=false){
   rrAudio.src=url;
   await rrAudio.play();
   rrAutoDjPending=false;
+  rrCurrentPlayout={title:t.title,artist:t.artist,startedAt:new Date().toISOString()};
   $("musicNowPlaying").textContent="ON AIR · "+t.title+" — "+t.artist;
   const event={track_id:t.cloudId||null,title:t.title,artist:t.artist,played_at:new Date().toISOString(),source:"Studio Playout"};rrLogBroadcastEvent("TRACK_STARTED",{title:t.title,artist:t.artist});
   rrHistory.unshift({title:t.title,artist:t.artist,playedAt:event.played_at,source:event.source});rrHistory=rrHistory.slice(0,500);rrWrite("rr_play_history",rrHistory);
@@ -840,6 +841,16 @@ $("musicSearch")?.addEventListener("input",renderMusic);
 $("musicCloudRefresh")?.addEventListener("click",loadCloudTracks);
 // ---- Broadcast log / Sendeprotokoll ----
 let rrBroadcastLog=rrRead("rr_broadcast_log",[]);
+let rrCurrentPlayout=null;
+rrAudio?.addEventListener("ended",()=>{
+ if(!rrCurrentPlayout)return;
+ rrLogBroadcastEvent("TRACK_FINISHED",{title:rrCurrentPlayout.title,artist:rrCurrentPlayout.artist,duration_seconds:Number.isFinite(rrAudio.duration)?Math.round(rrAudio.duration):null,played_seconds:Math.round(rrAudio.currentTime||0)});
+ rrCurrentPlayout=null;
+});
+rrAudio?.addEventListener("error",()=>{
+ if(!rrCurrentPlayout)return;
+ rrLogBroadcastEvent("TRACK_ERROR",{title:rrCurrentPlayout.title,artist:rrCurrentPlayout.artist,message:"Audio-Wiedergabefehler",played_seconds:Math.round(rrAudio.currentTime||0)});
+});
 function rrLogBroadcastEvent(type,details={}){
  const row={id:crypto.randomUUID(),at:new Date().toISOString(),type,...details};
  rrBroadcastLog.unshift(row);rrBroadcastLog=rrBroadcastLog.slice(0,2000);rrWrite("rr_broadcast_log",rrBroadcastLog);
@@ -852,7 +863,7 @@ function renderBroadcastLog(){
  const count=$("broadcastLogCount");if(count)count.textContent=rrBroadcastLog.length+" EREIGNISSE";
 }
 $("broadcastLogExport")?.addEventListener("click",()=>{
- const cols=["at","type","title","artist","message"];
+ const cols=["at","type","title","artist","duration_seconds","played_seconds","message"];
  const quote=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
  const csv=[cols.join(";"),...rrBroadcastLog.slice().reverse().map(row=>cols.map(k=>quote(row[k])).join(";"))].join("\r\n");
  const url=URL.createObjectURL(new Blob(["\\ufeff"+csv],{type:"text/csv;charset=utf-8"}));
