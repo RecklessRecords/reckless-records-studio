@@ -242,6 +242,7 @@ function render() {
   const trackList = $('aepTrackList');
   if (!content || !trackList) return;
   content.style.width = width + 'px';
+  content.style.setProperty('--aep-second', pixelsPerSecond + 'px');
   $('aepRuler').innerHTML = rulerHtml(width, duration);
   $('aepTrackCount').textContent = tracks.length + (tracks.length === 1 ? ' SPUR' : ' SPUREN');
   $('aepDuration').textContent = formatTime(projectDuration()).replace('.0', '');
@@ -342,6 +343,7 @@ function bindTrackEvents() {
     let moved = false;
     clip.addEventListener('pointerdown', (event) => {
       if (event.button !== 0) return;
+      event.preventDefault();
       const track = tracks.find((item) => item.id === clip.dataset.clipId);
       if (!track) return;
       startX = event.clientX;
@@ -372,7 +374,7 @@ function bindTrackEvents() {
 
   $('aepTrackList').querySelectorAll('.aep-track').forEach((row) => {
     row.addEventListener('dragstart', (event) => {
-      if (event.target.closest('button,input,select')) { event.preventDefault(); return; }
+      if (event.target.closest('button,input,select,.aep-clip')) { event.preventDefault(); return; }
       draggedTrackId = row.dataset.trackId;
       event.dataTransfer.effectAllowed = 'move';
       event.dataTransfer.setData('text/plain', draggedTrackId);
