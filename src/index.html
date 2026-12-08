@@ -208,8 +208,10 @@
         <div class="timeline-panel panel">
           <div class="timeline-head"><div><small>ZEITPLAN / TAGESÜBERSICHT</small><h2>Reckless Records Mix-Kat</h2></div><div class="timeline-tools"><button class="mini" id="prevDay">‹</button><input id="planDate" class="date-compact" type="date"><button class="mini" id="nextDay">›</button><button class="mini" id="autoArrange">AUTO-PLAN</button><button class="mini" id="exportPlan">PLAN EXPORTIEREN</button><span class="live-pill">● LOCAL PLAN</span></div></div>
           <div class="template-bar"><select id="templateSelect"><option value="">SENDUNGS-VORLAGE WÄHLEN</option></select><button class="mini" id="saveTemplate">VORLAGE SPEICHERN</button><button class="mini" id="loadTemplate">VORLAGE LADEN</button></div>
+          <div class="planner-hourbar"><span>STUNDEN</span><div id="plannerHourTabs" class="planner-hour-tabs"></div></div>
+          <div class="planner-edit-tools"><button class="mini" id="calculateTransitions">ÜBERGÄNGE BERECHNEN</button><button class="mini" id="smoothPlanTimes">ZEITEN GLÄTTEN</button><span id="plannerActionStatus">Blöcke lassen sich frei über den gesamten Tag verschieben.</span></div>
           <div id="scheduleWarning" class="schedule-warning" hidden></div>
-          <div class="timeline-scroll"><div class="timeline" id="timeline"><div class="timeline-hours" id="timelineHours"></div><div id="timelineBlocks" class="timeline-blocks"></div></div></div>
+          <div class="timeline-scroll" id="timelineScroll"><div class="timeline" id="timeline"><div class="timeline-hours" id="timelineHours"></div><div id="timelineBlocks" class="timeline-blocks"></div></div></div>
           <div class="timeline-foot"><span>ZEITACHSE · 08:00–24:00</span><span id="timelineSummary">0 PROGRAMMBLÖCKE</span></div>
         </div>
         <aside class="block-details">
