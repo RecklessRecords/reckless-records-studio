@@ -10,6 +10,7 @@ Die neue Auto-DJ-Seite steuert die bereits vorhandene lokale Studio-Wiedergabe.
 - Die manuelle Playout-Queue wird vor der zufälligen Rotation abgearbeitet.
 - Gewichtete Rotation: Power (5), A (4), B (3), C (2), Recurrent (1). Tracks mit Rotation `library` werden nicht automatisch ausgewählt.
 - Einstellbarer Wiederholungsabstand von 0 bis 20 Titeln; wenn sonst keine Tracks verfügbar sind, wird die Auswahl auf die erlaubten Rotationstracks erweitert.
+- Wenn keine Rotationstitel verfügbar sind oder ein Audio-Start fehlschlägt, versucht die Regie nach einer kurzen Wartezeit erneut zu starten.
 - Optionaler Show-Planner-Guard: automatische Rotation startet nur, wenn der lokale aktive Programmblock vom Typ `Song` ist. Ein bereits laufender Titel darf zu Ende spielen; bei einem Nicht-Song-Block wartet die Regie danach.
 - Guard-Einstellung und Wiederholungsabstand werden lokal auf diesem PC gespeichert.
 - Auto-DJ startet nach einem App-Neustart aus Sicherheitsgründen standardmäßig ausgeschaltet.
