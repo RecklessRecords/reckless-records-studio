@@ -585,6 +585,7 @@ async function exportWav(saveToLibrary = false) {
       const bridge = window.recklessAudioLibrary;
       if (!bridge?.addBlob) throw new Error('Musikbibliothek ist nicht verfügbar.');
       const result = await bridge.addBlob(lastMixBlob, {title: projectName, artist: $('aepMixArtist').value});
+      await loadLibraryOptions();
       status('MIXDOWN IN MUSIKBIBLIOTHEK GESPEICHERT · ' + result.source);
     } else {
       downloadBlob(lastMixBlob, fileName);
