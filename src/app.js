@@ -550,9 +550,44 @@ function drawTimeline(){
  };
  blocks.querySelectorAll("[data-block]").forEach(b=>{
   b.addEventListener("dragstart",e=>{e.dataTransfer.setData("text/plain","existing:"+b.dataset.block);e.dataTransfer.effectAllowed="move";});
-  b.addEventListener("click",()=>detail(Number(b.dataset.block)));
+  b.addEventListener("click",()=>{if(!b.dataset.justDragged)detail(Number(b.dataset.block));});
   const handle=b.querySelector(".resize-handle");
-  handle?.addEventListener("pointerdown",e=>{e.preventDefault();e.stopPropagation();const index=Number(b.dataset.block),item=shows[index],x=e.clientX,duration=Number(item.duration||10),width=blocks.getBoundingClientRect().width;const move=ev=>{const delta=Math.round(((ev.clientX-x)/width*960)/5)*5;b.style.width=Math.max(2,Math.max(5,Math.min(360,duration+delta))/960*100)+"%";};const up=ev=>{handle.removeEventListener("pointermove",move);const delta=Math.round(((ev.clientX-x)/width*960)/5)*5,proposed={...item,duration:Math.max(5,Math.min(360,duration+delta))},conflict=findOverlap(proposed,index);if(conflict)showWarning("DAUER NICHT GEÄNDERT: Überschneidung mit „"+conflict.title+"“.");else{item.duration=proposed.duration;write("rr_shows",shows);syncCloudShows(true);clearWarning();render();detail(index);}};handle.addEventListener("pointermove",move);handle.addEventListener("pointerup",up,{once:true});});
+  const beginPointerEdit=(e,mode)=>{
+   e.preventDefault();e.stopPropagation();
+   const index=Number(b.dataset.block),item=shows[index];if(!item)return;
+   const startX=e.clientX,startLeft=parseFloat(b.style.left)||0,startWidth=parseFloat(b.style.width)||2;
+   const rect=blocks.getBoundingClientRect(),pxPerMinute=rect.width/960;
+   b.setPointerCapture?.(e.pointerId);
+   let changed=false;
+   const move=ev=>{
+    const delta=Math.round(((ev.clientX-startX)/pxPerMinute)/5)*5;
+    if(mode==="move"){
+     const next=Math.max(0,Math.min(960-Number(item.duration||10),Math.round((startLeft*960/100+delta)/5)*5));
+     b.style.left=(next/960*100)+"%";changed ||= delta!==0;
+    }else{
+     const next=Math.max(5,Math.min(360,Number(item.duration||10)+delta));
+     b.style.width=(next/960*100)+"%";changed ||= delta!==0;
+    }
+   };
+   const finish=ev=>{
+    b.removeEventListener("pointermove",move);b.removeEventListener("pointerup",finish);b.removeEventListener("pointercancel",cancel);
+    if(!changed)return;
+    const delta=Math.round(((ev.clientX-startX)/pxPerMinute)/5)*5;
+    const proposed={...item};
+    if(mode==="move"){
+     const mins=Math.max(0,Math.min(960-Number(item.duration||10),Math.round((startLeft*960/100+delta)/5)*5))+480;
+     proposed.time=String(Math.floor(mins/60)).padStart(2,"0")+":"+String(mins%60).padStart(2,"0");
+    }else proposed.duration=Math.max(5,Math.min(360,Number(item.duration||10)+delta));
+    const conflict=findOverlap(proposed,index);
+    if(conflict){showWarning((mode==="move"?"VERSCHIEBEN":"DAUERÄNDERUNG")+" NICHT MÖGLICH: Überschneidung mit „"+conflict.title+"“.");render();detail(index);return;}
+    Object.assign(item,proposed);write("rr_shows",shows);syncCloudShows(true);clearWarning();b.dataset.justDragged="1";render();detail(index);
+    setTimeout(()=>{const current=document.querySelector('[data-block="'+index+'"]');if(current)delete current.dataset.justDragged;},0);
+   };
+   const cancel=()=>{b.removeEventListener("pointermove",move);b.removeEventListener("pointerup",finish);b.removeEventListener("pointercancel",cancel);render();};
+   b.addEventListener("pointermove",move);b.addEventListener("pointerup",finish);b.addEventListener("pointercancel",cancel);
+  };
+  b.addEventListener("pointerdown",e=>{if(e.target.closest(".resize-handle"))return;beginPointerEdit(e,"move");});
+  handle?.addEventListener("pointerdown",e=>beginPointerEdit(e,"resize"));
  });
  blocks.onclick=e=>{if(e.target.closest(".time-block"))return;const rect=blocks.getBoundingClientRect(),scroll=$("timelineScroll")?.scrollLeft||0,pct=Math.max(0,Math.min(.999,(e.clientX-rect.left+scroll)/rect.width)),total=480+Math.round(pct*960/5)*5,time=String(Math.floor(total/60)).padStart(2,"0")+":"+String(total%60).padStart(2,"0");const block={title:"Moderation "+(blocksForDay().length+1),type:"Moderation",time,date:selectedDate,duration:10,host:"",saved:Date.now()};const conflict=findOverlap(block,-1);if(conflict){showWarning("ZEITKONFLIKT mit „"+conflict.title+"“.");return;}shows.push(block);write("rr_shows",shows);syncCloudShows(true);clearWarning();render();detail(shows.length-1);};
  blocks.ondragover=e=>{e.preventDefault();e.dataTransfer.dropEffect=e.dataTransfer.types.includes("text/plain")?"move":"copy";};
@@ -572,7 +607,19 @@ function changePlanDay(delta){const d=new Date(selectedDate+"T12:00:00");d.setDa
 $("planDate")?.addEventListener("change",e=>{if(e.target.value){selectedDate=e.target.value;clearWarning();render();}});
 $("prevDay")?.addEventListener("click",()=>changePlanDay(-1));
 $("nextDay")?.addEventListener("click",()=>changePlanDay(1));
-$("autoArrange")?.addEventListener("click",()=>{let cursor=18*60;const day=blocksForDay();if(day.reduce((sum,s)=>sum+Number(s.duration||10),0)>360){showWarning("AUTO-PLAN ÜBERSCHREITET 24:00. Ab 18:00 stehen maximal 6 Stunden zur Verfügung.");return;}day.forEach(s=>{const time=String(Math.floor(cursor/60)%24).padStart(2,"0")+":"+String(cursor%60).padStart(2,"0");shows[s._index].time=time;cursor+=Number(s.duration||10);});write("rr_shows",shows);syncCloudShows(true);clearWarning();render();$("blockDetails").textContent="AUTO-PLAN FERTIG · Blöcke dieses Tages wurden ab 18:00 lückenlos angeordnet.";});
+$("autoArrange")?.addEventListener("click",()=>{
+ const day=blocksForDay();
+ if(!day.length){showWarning("AUTO-PLAN NICHT MÖGLICH: Für diesen Tag sind noch keine Programmblöcke angelegt. Lege links Blöcke an oder lade zuerst eine Sendungs-Vorlage.");return;}
+ const total=day.reduce((sum,s)=>sum+Math.max(5,Number(s.duration||10)),0);
+ if(total>960){showWarning("AUTO-PLAN NICHT MÖGLICH: Die Blöcke benötigen "+total+" Minuten. Zwischen 08:00 und 24:00 sind maximal 960 Minuten verfügbar.");return;}
+ let cursor=8*60;
+ day.forEach(s=>{
+  const time=String(Math.floor(cursor/60)).padStart(2,"0")+":"+String(cursor%60).padStart(2,"0");
+  shows[s._index].time=time;cursor+=Math.max(5,Number(s.duration||10));
+ });
+ write("rr_shows",shows);syncCloudShows(true);clearWarning();render();
+ $("blockDetails").textContent="AUTO-PLAN FERTIG · "+day.length+" Blöcke wurden ab 08:00 ohne Lücken neu angeordnet. Bitte Plan anschließend prüfen.";
+});
 function refreshTemplates(){const sel=$("templateSelect");if(!sel)return;sel.innerHTML='<option value="">SENDUNGS-VORLAGE WÄHLEN</option>'+templates.map((t,i)=>`<option value="${i}">${esc(t.name)}</option>`).join("");}
 $("saveTemplate")?.addEventListener("click",()=>{const day=blocksForDay();if(!day.length){showWarning("Dieser Tag enthält noch keine Blöcke zum Speichern.");return;}const name=prompt("Name der Sendungs-Vorlage:");if(!name)return;templates.push({name,blocks:day.map(({title,time,duration,host,type})=>({title,time,duration,host,type}))});write("rr_templates",templates);refreshTemplates();$("templateSelect").value=String(templates.length-1);clearWarning();});
 $("loadTemplate")?.addEventListener("click",()=>{const idx=Number($("templateSelect").value);if(!Number.isInteger(idx)||!templates[idx]){showWarning("Bitte zuerst eine Vorlage auswählen.");return;}const tpl=templates[idx];const existing=shows.filter(s=>s.date===selectedDate);if(existing.length&&!confirm("Die vorhandenen Blöcke dieses Tages durch die Vorlage ersetzen?"))return;shows=shows.filter(s=>s.date!==selectedDate);const proposed=tpl.blocks.map(b=>({...b,date:selectedDate,saved:Date.now()}));for(let i=0;i<proposed.length;i++){const conflict=proposed.slice(0,i).find(x=>minutesOf(proposed[i])<minutesOf(x)+Number(x.duration||10)&&minutesOf(proposed[i])+Number(proposed[i].duration||10)>minutesOf(x));if(conflict){showWarning("Die Vorlage enthält Zeitüberschneidungen und wurde nicht geladen.");return;}}shows.push(...proposed);write("rr_shows",shows);syncCloudShows(true);clearWarning();render();});
