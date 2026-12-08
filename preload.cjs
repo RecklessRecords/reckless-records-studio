@@ -18,6 +18,11 @@ contextBridge.exposeInMainWorld("studioInfo", {
     deletePlaylist: data => ipcRenderer.invoke("laut:delete-playlist", data),
     addTrack: data => ipcRenderer.invoke("laut:add-track", data),
     removeTrack: data => ipcRenderer.invoke("laut:remove-track", data),
+    searchTracks: data => ipcRenderer.invoke("laut:search-tracks", data),
+    updateTrack: data => ipcRenderer.invoke("laut:update-track", data),
+    moveTrack: data => ipcRenderer.invoke("laut:move-track", data),
+    reorderTracks: data => ipcRenderer.invoke("laut:reorder-tracks", data),
+    uploadTrack: data => ipcRenderer.invoke("laut:upload-track", data),
     schedule: stationId => ipcRenderer.invoke("laut:schedule", stationId),
     updateSchedule: data => ipcRenderer.invoke("laut:update-schedule", data)
   },
