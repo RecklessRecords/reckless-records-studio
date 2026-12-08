@@ -564,7 +564,7 @@ $("settingsForm").onsubmit=e=>{e.preventDefault();localStorage.setItem("rr_app_i
 $("functionName").value=localStorage.getItem("rr_function_name")||"studioPublish";$("siteUrl").value=localStorage.getItem("rr_site")||"https://recklessrecords.base44.app";
 $("publishButton").onclick=async()=>{const functionName=$("functionName").value.trim()||"studioPublish",type=$("publishType").value,idx=Number($("publishItem").value),item=(type==="article"?articles:shows)[idx];if(!base44){$("publishStatus").textContent="PUBLISHING-ANBINDUNG WIRD IN EINER FOLGEPHASE AUF SUPABASE UMGESTELLT";return;}if(!item){$("publishStatus").textContent="KEIN INHALT AUSGEWÄHLT";return;}if(!confirm("Inhalt über die angemeldete Base44-Sitzung veröffentlichen?"))return;try{$("publishStatus").textContent="SENDE AN BASE44 …";const response=await base44.functions.invoke(functionName,{action:"publish",type,content:item});const result=response.data;if(result?.success===false)throw new Error(result.message||"Base44 hat die Veröffentlichung abgelehnt.");$("publishStatus").textContent="BASE44 HAT DIE ANFRAGE ANGENOMMEN · "+(result?.message||"ERFOLGREICH");}catch(err){$("publishStatus").textContent="FEHLER: "+(err.response?.data?.error||err.message||"Base44-Aufruf fehlgeschlagen")+" · FUNKTION/RECHTE PRÜFEN";}};
 $("mediaFiles").onchange=e=>{for(const f of e.target.files){const url=URL.createObjectURL(f);const tile=document.createElement("div");tile.className="media-tile";const img=document.createElement("img");img.src=url;const name=document.createElement("div");name.textContent=f.name;tile.append(img,name);$("mediaList").append(tile);}};
-window.studioInfo?.getVersion?.().then(version=>{const el=$("appVersion");if(el)el.textContent="v"+version;}).catch(()=>{const el=$("appVersion");if(el)el.textContent="v0.0.1524";});
+window.studioInfo?.getVersion?.().then(version=>{const el=$("appVersion");if(el)el.textContent="v"+version;}).catch(()=>{const el=$("appVersion");if(el)el.textContent="v0.0.1544";});
 
 // ---- Radio operations suite: local-first playout, live desk, ads, team and analytics ----
 const rrRead=(key,fallback=[])=>{try{return JSON.parse(localStorage.getItem(key)||JSON.stringify(fallback));}catch{return fallback;}};
@@ -606,6 +606,36 @@ async function rrTrackUrl(track){
  const key=track.localBlobKey||(track.fileData?null:null);if(key){const blob=await rrBlobGet(key);if(!blob)throw new Error("Lokale Audiodatei fehlt. Bitte Datei erneut importieren oder Cloud-Sync nutzen.");const url=URL.createObjectURL(blob);rrAudioUrls.set(key,url);return url;}
  throw new Error("Audiodatei fehlt auf diesem PC. Bitte Cloud-Synchronisierung prüfen oder Datei neu importieren.");
 }
+// Shared bridge for the Audio Production Suite. It exposes only approved library operations.
+window.recklessAudioLibrary = {
+ async list(){
+  await rrMigrateLegacyAudio();
+  if(rrCloudReady()) await loadCloudTracks();
+  return rrTracks.map((t)=>({id:String(t.cloudId||t.localBlobKey||""),title:t.title||t.file_name||"Unbekannter Titel",artist:t.artist||"",genre:t.genre||"",playlist:t.playlist||"",source:t.cloudId?"CLOUD":"LOKAL"})).filter(t=>t.id);
+ },
+ async getBlob(id){
+  const t=rrTracks.find(x=>String(x.cloudId||x.localBlobKey||"")===String(id));
+  if(!t) throw new Error("Track wurde in der Musikbibliothek nicht gefunden.");
+  if(t.cloudId){const url=await rrTrackUrl(t);const response=await fetch(url);if(!response.ok)throw new Error("Cloud-Audio konnte nicht geladen werden ("+response.status+").");return await response.blob();}
+  const blob=await rrBlobGet(t.localBlobKey);if(!blob)throw new Error("Lokale Audiodatei fehlt. Bitte in der Musikbibliothek erneut importieren.");return blob;
+ },
+ async addBlob(blob,details={}){
+  if(!(blob instanceof Blob)||!blob.size) throw new Error("Der Mixdown enthält keine Audiodaten.");
+  if(blob.size>100*1024*1024) throw new Error("Der Mixdown ist größer als 100 MB und überschreitet das konfigurierte Cloud-Limit.");
+  const title=String(details.title||"Reckless Production").trim();
+  const fileName=(title.replace(/[^a-zA-Z0-9._-]+/g,"-").replace(/^-+|-+$/g,"")||"reckless-production")+".wav";
+  const file=new File([blob],fileName,{type:"audio/wav"});
+  const track={title,artist:String(details.artist||"Reckless Records Studio"),genre:"Production",playlist:"Productions",rotation:"library",fileName,mime:"audio/wav",addedAt:new Date().toISOString()};
+  if(rrCloudReady()){
+   const cloud=await rrCloudUploadTrack(track,file);Object.assign(track,{cloudId:cloud.id,object_path:cloud.object_path,remote:true});
+  }else{
+   track.localBlobKey="track-"+crypto.randomUUID();await rrBlobPut(track.localBlobKey,file);
+  }
+  rrTracks.unshift(track);rrWrite("rr_music",rrTracks);renderMusic();
+  return {id:String(track.cloudId||track.localBlobKey),source:track.cloudId?"CLOUD":"LOKAL"};
+ }
+};
+
 function renderMusic(){
  const filter=$("musicFilter"),rotation=$("rotationFilter");if(!filter)return;
  const search=$("musicSearch"),term=(search?.value||"").trim().toLowerCase();const playlists=[...new Set(rrTracks.map(t=>t.playlist).filter(Boolean))];filter.innerHTML='<option value="">Alle Playlists</option>'+playlists.map(p=>'<option>'+esc(p)+'</option>').join("");

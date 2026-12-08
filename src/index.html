@@ -58,6 +58,7 @@
     <button class="nav" data-page="website">▣ <span>Website & Admin</span></button>
     <button class="nav" data-page="shows">◷ <span>Show Planner</span><em id="showCount">0</em></button>
     <button class="nav" data-page="music">♫ <span>Musikbibliothek</span></button>
+    <button class="nav" data-page="audioeditor">✧ <span>Audio Production</span></button>
     <button class="nav" data-page="livedesk">▣ <span>Live-Regie</span></button>
     <button class="nav" data-page="adplanner">▤ <span>Werbeplanung</span></button>
     <button class="nav" data-page="teamdesk">♙ <span>Team & Rollen</span></button>
@@ -284,6 +285,38 @@
       </div>
       <div class="panel"><div class="panel-title">PLAYOUT QUEUE / AUTOMATISCHE WIEDERGABE</div><div class="row"><button class="glowbtn" id="musicPlay">▶ PLAY</button><button class="ghost" id="musicPause">Ⅱ PAUSE</button><button class="ghost" id="musicNext">NEXT TRACK ↦</button><button class="ghost" id="musicShuffle">SHUFFLE QUEUE</button></div><div id="musicNowPlaying" class="statusline">BEREIT · NO TRACK LOADED</div><div id="musicQueue" class="itemlist"></div><audio id="studioAudio" controls preload="metadata"></audio></div>
     </section>
+    <section class="page" id="audioeditor">
+      <div class="eyebrow">PRODUCTION / MULTITRACK AUDIO</div>
+      <h1>AUDIO <span>PRODUCTION SUITE</span></h1>
+      <p class="sub">Mehrspur-Produktion für Musik, Moderation, Jingles und Soundeffekte. Projekte werden automatisch lokal auf diesem PC gespeichert.</p>
+      <div class="panel aep-projectbar">
+        <div class="aep-project-name"><label>PROJEKTNAME<input id="aepProjectName" type="text" maxlength="80" value="Neue Radioproduktion" placeholder="Projektname"></label></div>
+        <button class="glowbtn" id="aepSaveProject" type="button">PROJEKT SPEICHERN</button>
+        <div class="aep-load-project"><label>GESPEICHERTE PROJEKTE<select id="aepProjectSelect"><option value="">Projekt auswählen …</option></select></label><button class="ghost" id="aepLoadProject" type="button">LADEN</button></div>
+        <button class="ghost" id="aepNewProject" type="button">NEUES PROJEKT</button>
+      </div>
+      <div class="panel aep-importbar">
+        <div><b>QUELLEN IMPORTIEREN</b><p class="muted tiny">Audiodateien vom PC oder vorhandene Titel aus deiner Musikbibliothek übernehmen.</p></div>
+        <label class="aep-file-button">DATEIEN HINZUFÜGEN<input id="aepFileInput" type="file" accept="audio/*,.wav,.mp3,.ogg,.m4a,.flac" multiple></label>
+        <div class="aep-library-import"><select id="aepLibraryTrack" aria-label="Track aus Musikbibliothek"><option value="">Musikbibliothek laden …</option></select><button class="ghost" id="aepImportLibrary" type="button">TRACK ÜBERNEHMEN</button><button class="ghost" id="aepRefreshLibrary" type="button">↻</button></div>
+      </div>
+      <div class="panel aep-transport">
+        <div class="aep-transport-buttons"><button class="glowbtn" id="aepPlay" type="button">▶ PLAY MIX</button><button class="ghost" id="aepPause" type="button">Ⅱ PAUSE</button><button class="ghost" id="aepStop" type="button">■ STOP</button><button class="ghost aep-history-button" id="aepUndo" type="button" disabled title="Rückgängig (Ctrl+Z)">↶ UNDO</button><button class="ghost aep-history-button" id="aepRedo" type="button" disabled title="Wiederholen (Ctrl+Y)">↷ REDO</button><span class="aep-clock" id="aepPlayheadLabel">00:00.0 / 00:00.0</span></div>
+        <input id="aepPlayhead" type="range" min="0" max="60" step="0.05" value="0" aria-label="Abspielposition">
+        <label class="aep-zoom">TIMELINE ZOOM <input id="aepZoom" type="range" min="24" max="120" step="4" value="48"></label>
+        <span class="statusline" id="aepStatus" role="status">BEREIT · Audiodateien importieren oder aus der Musikbibliothek laden.</span>
+      </div>
+      <div class="panel aep-timeline-panel">
+        <div class="aep-timeline-heading"><div><div class="panel-title">MULTITRACK TIMELINE</div><small class="muted">Clips horizontal ziehen · Spuren vertikal sortieren · Ein-/Ausgänge und Pegel direkt bearbeiten</small></div><div class="aep-timeline-meta"><span id="aepTrackCount">0 SPUREN</span><span id="aepDuration">00:00</span></div></div>
+        <div class="aep-timeline-scroll" id="aepTimelineScroll"><div class="aep-timeline-content" id="aepTimelineContent"><div class="aep-ruler-row"><div class="aep-track-gutter">SPUR / CLIP</div><div class="aep-ruler" id="aepRuler"></div></div><div id="aepTrackList"><div class="aep-empty"><b>DEIN AUDIO-PROJEKT IST NOCH LEER</b><span>Importiere Musik, Moderation oder Jingles, um deine erste Mehrspur-Produktion aufzubauen.</span></div></div></div></div>
+        <div class="aep-timeline-footer"><span class="muted tiny">Hinweis: Bearbeitung ist nicht-destruktiv. Originaldateien bleiben unverändert.</span><button class="danger-mini" id="aepClearTracks" type="button">ALLE SPUREN ENTFERNEN</button></div>
+      </div>
+      <div class="panel aep-export-panel">
+        <div><div class="panel-title">MASTER / MIXDOWN</div><p class="muted tiny">Erzeuge einen Stereo-WAV-Mixdown aus allen nicht stummgeschalteten Spuren. Maximal 15 Minuten pro Export.</p></div>
+        <label>INTERPRET / PRODUKTION<input id="aepMixArtist" type="text" value="Reckless Records Studio" maxlength="100"></label>
+        <div class="aep-export-actions"><button class="glowbtn" id="aepExportWav" type="button">WAV MIXDOWN EXPORTIEREN</button><button class="ghost" id="aepSaveToLibrary" type="button">IN MUSIKBIBLIOTHEK SPEICHERN</button></div>
+      </div>
+    </section>
     <section class="page" id="livedesk">
       <div class="eyebrow">ON AIR / LIVE PRODUCTION</div><h1>LIVE <span>DESK</span></h1><p class="sub">Sendeuhr, Moderationsnotizen, Cue-Punkte, Jingle-Hotkeys und Live-Checkliste.</p>
       <div class="studio-grid"><div class="panel live-clock-panel"><div class="panel-title">MASTER CLOCK</div><div id="studioClock" class="studio-clock">--:--:--</div><div id="studioDate" class="statusline">LOCAL STATION TIME</div><div class="two"><label>COUNTDOWN (MIN.)<input type="number" id="clockMinutes" min="1" max="240" value="5"></label><label>COUNTDOWN STATUS<div id="clockCountdown" class="detail-value">Nicht gestartet</div></label></div><div class="row"><button class="glowbtn" id="clockStart">COUNTDOWN START</button><button class="ghost" id="clockStop">STOP</button></div></div>
@@ -344,4 +377,5 @@
 <footer><span>RECKLESS RECORDS STUDIO</span><span id="updateStatus">UPDATER BEREIT</span><span>BUILT FOR THE COMMUNITY <i>●</i></span></footer>
 <div class="app-version-badge" aria-label="Installierte App-Version"><span id="appVersion">VERSION …</span></div>
 <script type="module" src="/app.js"></script>
+<script type="module" src="/audio-editor.js"></script>
 </body></html>

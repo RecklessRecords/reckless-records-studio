@@ -1,12 +1,12 @@
 {
   "name": "reckless-records-studio",
-  "version": "0.0.1543",
+  "version": "0.0.1544",
   "description": "Reckless Records Studio - Windows desktop app",
   "main": "main.cjs",
   "scripts": {
     "build": "vite build",
     "start": "npm run build && electron .",
-    "dist": "npm run build && electron-builder --win nsis",
+    "dist": "npm run build && electron-builder --win nsis --publish never",
     "release:win": "npm run build && electron-builder --win nsis --publish always"
   },
   "devDependencies": {
@@ -17,6 +17,9 @@
   "build": {
     "appId": "de.recklessrecords.studio",
     "productName": "Reckless Records Studio",
+    "directories": {
+      "output": "release"
+    },
     "files": [
       "main.cjs",
       "preload.cjs",
