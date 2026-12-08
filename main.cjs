@@ -114,7 +114,7 @@ function registerLautHandlers() {
   ipcMain.handle("laut:track-stats", (_e, { stationId, period }) => {
     let suffix = "/tracks/stats";
     if (period) {
-      if (period !== "24h" && !/^\\d{4}-\\d{2}-\\d{2}$/.test(String(period))) throw new Error("Ungültiger Statistikzeitraum.");
+      if (period !== "24h" && !/^\d{4}-\d{2}-\d{2}$/.test(String(period))) throw new Error("Ungültiger Statistikzeitraum.");
       suffix += "/" + period;
     }
     return lautRequest("GET", stationRoute(stationId, suffix));
