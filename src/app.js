@@ -7,7 +7,7 @@ let selectedDate = todayISO();
 shows = shows.map(s => ({...s, date:s.date || selectedDate, duration:Number(s.duration||10)}));
 write("rr_shows",shows);
 let templates = read("rr_templates");
-function page(p){document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===p));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===p));render();if(p==="music"){renderMusic();loadCloudTracks();}if(p==="livedesk")renderLiveDesk();if(p==="adplanner")renderAds();if(p==="teamdesk")loadTeamDesk();if(p==="radiostats")renderRadioStats();if(p==="station")refreshStation();if(p==="lautadmin")initLautAdmin();if(p==="production")renderProduction();if(p==="promo")renderPromos();if(p==="admin")loadAdminModule(activeAdminModule);if(p==="finance")loadFinance();if(p==="jingles"){renderBriefings();loadPrivateJingles();}}
+function page(p){document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===p));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===p));render();if(p==="music"){renderMusic();loadCloudTracks();}if(p==="livedesk")renderLiveDesk();if(p==="adplanner")renderAds();if(p==="teamdesk")loadTeamDesk();if(p==="radiostats")loadRadioAnalytics();if(p==="station")refreshStation();if(p==="lautadmin")initLautAdmin();if(p==="production")renderProduction();if(p==="promo")renderPromos();if(p==="admin")loadAdminModule(activeAdminModule);if(p==="finance")loadFinance();if(p==="jingles"){renderBriefings();loadPrivateJingles();}if(p==="automation")renderAutomationDesk();}
 document.querySelectorAll(".nav").forEach(b=>b.onclick=()=>page(b.dataset.page));
 document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>page(b.dataset.go));
 function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
@@ -181,7 +181,7 @@ function renderFinanceTemplates(){const host=$("financeTemplates");if(!host)retu
 $("financeTemplateForm")?.addEventListener("submit",e=>{e.preventDefault();const items=readFinanceTemplates();items.push({name:$("financeTemplateName").value,type:$("financeTemplateType").value,category:$("financeTemplateCategory").value,partner:$("financeTemplatePartner").value});localStorage.setItem("rr_finance_templates",JSON.stringify(items));e.target.reset();renderFinanceTemplates();});
 
 // ---- Private Jingle Maker ----
-let jingleKind="station",jingleFilter="all",jingleStructure="JINGLE HOOK",jingleVoice="WEIBLICH",jingleLength="10S";
+let jingleKind="station",jingleFilter="all",jingleStructure="JINGLE HOOK",jingleVoice="RADIO-ANSAGE",jingleLength="10S";
 let privateJingles=[];
 function setupJingleOptions(id,setter){const host=$(id);host?.querySelectorAll("button").forEach(btn=>btn.onclick=()=>{host.querySelectorAll("button").forEach(x=>x.classList.toggle("active",x===btn));setter(btn.textContent.trim());});}
 document.querySelectorAll("[data-jingle-kind]").forEach(btn=>btn.onclick=()=>{jingleKind=btn.dataset.jingleKind;document.querySelectorAll("[data-jingle-kind]").forEach(x=>x.classList.toggle("active",x===btn));});
@@ -190,7 +190,7 @@ setupJingleOptions("jingleVoice",v=>jingleVoice=v);
 setupJingleOptions("jingleLength",v=>jingleLength=v);
 const readBriefings=()=>JSON.parse(localStorage.getItem("rr_jingle_briefings")||"[]");
 function renderBriefings(){const host=$("jingleBriefList");if(!host)return;const items=readBriefings();host.innerHTML=items.length?items.map((x,i)=>'<div class="item"><div><b>'+esc(x.title||"Jingle-Briefing")+'</b><small>'+esc(x.kind.toUpperCase())+' · '+esc(x.length)+' · '+esc(x.style)+'</small><p>'+esc(x.text)+'</p></div><button class="mini" data-remove-brief="'+i+'">LÖSCHEN</button></div>').join(""):'<div class="empty">Noch keine Briefings gespeichert.</div>';host.querySelectorAll("[data-remove-brief]").forEach(b=>b.onclick=()=>{const v=readBriefings();v.splice(Number(b.dataset.removeBrief),1);localStorage.setItem("rr_jingle_briefings",JSON.stringify(v));renderBriefings();});}
-$("jingleBriefForm")?.addEventListener("submit",e=>{e.preventDefault();const items=readBriefings();items.unshift({title:$("jingleTitle").value.trim(),kind:jingleKind,text:$("jingleText").value.trim(),style:$("jingleStyle").value,structure:jingleStructure,voice:jingleVoice,length:jingleLength,vocal:$("jingleVocal").checked,createdAt:new Date().toISOString()});localStorage.setItem("rr_jingle_briefings",JSON.stringify(items));$("jingleBriefStatus").textContent="BRIEFING LOKAL GESPEICHERT · BEREIT FÜR PRIVATE KI-STIMMENPRODUKTION";renderBriefings();});
+$("jingleBriefForm")?.addEventListener("submit",e=>{e.preventDefault();const items=readBriefings();items.unshift({title:$("jingleTitle").value.trim(),kind:jingleKind,text:$("jingleText").value.trim(),style:$("jingleStyle").value,structure:jingleStructure,voice:jingleVoice,voiceId:$("jingleVoiceId").value.trim(),length:jingleLength,createdAt:new Date().toISOString()});localStorage.setItem("rr_jingle_briefings",JSON.stringify(items));$("jingleBriefStatus").textContent="BRIEFING LOKAL GESPEICHERT · BEREIT FÜR PRIVATE KI-STIMMENPRODUKTION";renderBriefings();});
 async function signedJingleUrl(path){const data=await supabaseRequest("/storage/v1/object/sign/studio-media/"+path,{method:"POST",headers:{Authorization:"Bearer "+supabaseSession.access_token},body:JSON.stringify({expiresIn:3600})});return data.signedURL?.startsWith("http")?data.signedURL:SUPABASE_URL+"/storage/v1"+data.signedURL;}
 async function loadPrivateJingles(){
  const host=$("jingleSavedList");if(!host)return;if(!supabaseSession?.access_token){host.innerHTML='<div class="empty">Bitte anmelden, um private Audios zu laden.</div>';return;}
@@ -216,7 +216,7 @@ $("jingleGenerateButton")?.addEventListener("click",async()=>{
  if(!supabaseSession?.access_token){$("jingleBriefStatus").textContent="SUPABASE-ANMELDUNG ERFORDERLICH";return;}
  const btn=$("jingleGenerateButton");btn.disabled=true;$("jingleBriefStatus").textContent="KI-STIMME WIRD ERZEUGT …";
  try{
-  const response=await fetch(SUPABASE_URL+"/functions/v1/jingle-generate",{method:"POST",headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:"Bearer "+supabaseSession.access_token,"Content-Type":"application/json"},body:JSON.stringify({title,text,voiceId,kind:jingleKind,style:$("jingleStyle").value})});
+  const response=await fetch(SUPABASE_URL+"/functions/v1/jingle-generate",{method:"POST",headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:"Bearer "+supabaseSession.access_token,"Content-Type":"application/json"},body:JSON.stringify({title,text,voiceId,kind:jingleKind,style:$("jingleStyle").value,structure:jingleStructure,voiceProfile:jingleVoice,durationLabel:jingleLength})});
   const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Generierung fehlgeschlagen ("+response.status+")");
   $("jingleBriefStatus").textContent="KI-STIMME ERZEUGT · PRIVAT GESPEICHERT · NICHT VERÖFFENTLICHT";await loadPrivateJingles();
  }catch(err){$("jingleBriefStatus").textContent="KI-GENERIERUNG NICHT VERFÜGBAR: "+err.message;}
@@ -377,7 +377,8 @@ async function loadLautStations(){
 }
 async function loadLautAdminData(){
  const id=lautStationId();if(!id)return;
- await Promise.all([loadLautUsers(),loadLautPlaylists(),loadLautSchedule()]);
+ await loadLautPlaylists();
+ await Promise.all([loadLautUsers(),loadLautSchedule()]);
  lautStatus("lautApiStatus","LAUT.FM DATEN AKTUALISIERT");
 }
 async function loadLautUsers(){
@@ -406,11 +407,22 @@ async function loadLautPlaylistDetail(){
   const entries=data.entries||[];
   $("lautPlaylistDetail").innerHTML=`<div class="playlist-edit-head"><h3>${esc(data.title||"Playlist")}</h3><span>${entries.length} Einträge</span></div>
   <div class="playlist-properties"><label>TITEL<input id="lautEditPlaylistTitle" value="${esc(data.title||"")}"></label><label>BESCHREIBUNG<input id="lautEditPlaylistDescription" value="${esc(data.description||"")}"></label><label>FARBE<input id="lautEditPlaylistColor" type="color" value="${/^#[0-9a-fA-F]{6}$/.test(data.color||"")?data.color:"#ff7a24"}"></label><label class="inline-check"><input id="lautEditPlaylistShuffle" type="checkbox" ${data.shuffled?"checked":""}> Zufällige Wiedergabe</label><button class="glowbtn full" id="lautSavePlaylist">PLAYLIST SPEICHERN</button><button class="ghost full" id="lautDeletePlaylist">PLAYLIST LÖSCHEN</button></div>
-  <div class="panel-title">TRACKS IN DIESER PLAYLIST · SORTIEREN & VERSCHIEBEN</div><div class="itemlist" id="lautTrackEntries">${entries.map((en,i)=>`<div class="item track-entry" draggable="true" data-track-row="${i}"><span class="drag-handle">☰</span><span>Track-ID <b>${Number(en.track_id)}</b></span><div class="item-actions"><button class="mini" data-track-up="${i}" ${i===0?"disabled":""}>↑</button><button class="mini" data-track-down="${i}" ${i===entries.length-1?"disabled":""}>↓</button><button class="mini" data-track-move="${Number(en.track_id)}">VERSCHIEBEN</button><button class="danger-mini" data-remove-track="${Number(en.track_id)}">ENTFERNEN</button></div></div>`).join("")||'<div class="empty">Noch keine Tracks vorhanden.</div>'}</div><button class="glowbtn full" id="lautSaveTrackOrder">REIHENFOLGE AUF LAUT.FM SPEICHERN</button><p class="muted tiny">Die Reihenfolge wird durch erneutes Einfügen der Tracks übertragen. Bei einem API-Fehler bitte die Playlist neu laden und prüfen.</p>
+  <div class="panel-title">TRACKS IN DIESER PLAYLIST · SORTIEREN & VERSCHIEBEN</div><div class="itemlist" id="lautTrackEntries">${entries.map((en,i)=>{const track=en.track||en.song||en;const title=track.title||track.name||en.title||"Titel wird gesucht …";const artist=track.artist?.name||track.artist_name||en.artist||"";return `<div class="item track-entry" draggable="true" data-track-row="${i}" data-track-id="${Number(en.track_id)}"><span class="drag-handle">☰</span><span class="laut-track-label"><b>${esc(title)}</b><small>${esc(artist||"laut.fm Track")} · ID ${Number(en.track_id)}</small></span><div class="item-actions"><button class="mini" data-track-up="${i}" ${i===0?"disabled":""}>↑</button><button class="mini" data-track-down="${i}" ${i===entries.length-1?"disabled":""}>↓</button><button class="mini" data-track-move="${Number(en.track_id)}">VERSCHIEBEN</button><button class="danger-mini" data-remove-track="${Number(en.track_id)}">ENTFERNEN</button></div></div>`;}).join("")||'<div class="empty">Noch keine Tracks vorhanden.</div>'}</div><button class="glowbtn full" id="lautSaveTrackOrder">REIHENFOLGE AUF LAUT.FM SPEICHERN</button><p class="muted tiny">Die Reihenfolge wird durch erneutes Einfügen der Tracks übertragen. Bei einem API-Fehler bitte die Playlist neu laden und prüfen.</p>
   <div class="panel-title">TRACK IN LAUT.FM SUCHEN</div><form id="lautTrackSearchForm" class="laut-create"><label>ARTIST ODER TITEL<input id="lautTrackSearch" placeholder="Suchbegriff" required></label><button class="ghost full">SUCHEN</button></form><div id="lautTrackSearchResults" class="itemlist"></div>`;
   $("lautSavePlaylist").onclick=async()=>{try{await laut.updatePlaylist({stationId:lautStationId(),playlistId:selectedLautPlaylist,title:$("lautEditPlaylistTitle").value,description:$("lautEditPlaylistDescription").value,color:$("lautEditPlaylistColor").value,shuffled:$("lautEditPlaylistShuffle").checked});lautStatus("lautApiStatus","PLAYLIST GESPEICHERT");await loadLautPlaylists();await loadLautPlaylistDetail();}catch(e){alert(lautErr(e));}};
   $("lautDeletePlaylist").onclick=async()=>{if(!confirm("Playlist endgültig bei laut.fm löschen?"))return;try{await laut.deletePlaylist({stationId:lautStationId(),playlistId:selectedLautPlaylist});selectedLautPlaylist=null;$("lautPlaylistDetail").textContent="Playlist gelöscht.";await loadLautPlaylists();}catch(e){alert(lautErr(e));}};
   document.querySelectorAll("[data-remove-track]").forEach(btn=>btn.onclick=async()=>{if(!confirm("Track aus Playlist entfernen?"))return;try{await laut.removeTrack({stationId:lautStationId(),playlistId:selectedLautPlaylist,trackId:Number(btn.dataset.removeTrack)});await loadLautPlaylistDetail();await loadLautPlaylists();}catch(e){alert(lautErr(e));}});
+  const unresolved=entries.filter(en=>!(en.track?.title||en.song?.title||en.title||en.track?.name||en.song?.name));
+  if(unresolved.length&&window.studioInfo?.laut?.tracksByIds){
+   try{
+    const response=await laut.tracksByIds({stationId:lautStationId(),trackIds:unresolved.map(en=>Number(en.track_id)).filter(Number.isInteger)});
+    const tracks=Array.isArray(response)?response:(response?.tracks||[]);
+    for(const track of tracks){
+     const row=$("lautTrackEntries").querySelector('[data-track-id="'+Number(track.id)+'"] .laut-track-label');
+     if(row)row.innerHTML="<b>"+esc(track.title||"Unbekannter Titel")+"</b><small>"+esc(track.artist?.name||track.artist_name||"Unbekannter Interpret")+" · ID "+Number(track.id)+"</small>";
+    }
+   }catch(error){console.warn("laut.fm Track-Metadaten nicht verfügbar:",error);}
+  }
   let order=entries.map(en=>Number(en.track_id));
   const redrawOrder=()=>{const box=$("lautTrackEntries");box.querySelectorAll("[data-track-row]").forEach((row,i)=>{row.dataset.trackRow=i;row.querySelector("span:nth-child(2)").innerHTML="Track-ID <b>"+order[i]+"</b>";row.querySelector("[data-track-up]").disabled=i===0;row.querySelector("[data-track-down]").disabled=i===order.length-1;row.querySelector("[data-track-up]").dataset.trackUp=i;row.querySelector("[data-track-down]").dataset.trackDown=i;});};
   $("lautTrackEntries").querySelectorAll("[data-track-up],[data-track-down]").forEach(btn=>btn.onclick=()=>{const i=Number(btn.dataset.trackUp??btn.dataset.trackDown),j=i+(btn.dataset.trackUp!==undefined?-1:1);[order[i],order[j]]=[order[j],order[i]];redrawOrder();});
@@ -447,7 +459,11 @@ function renderLautScheduleEditor(){
  const data=lautScheduleDraft;if(!data)return;
  const entries=Array.isArray(data.entries)?data.entries:[];
  $("lautScheduleMeta").textContent="PLAN #"+(data.id??"—")+" · STATION "+(data.station_id??lautStationId())+" · "+entries.length+" SLOTS · BASIS-PLAYLIST "+(data.base_playlist_id??"—");
- $("lautScheduleEntries").innerHTML=entries.length?entries.map((entry,i)=>'<div class="laut-slot" draggable="true" data-slot-index="'+i+'"><div class="laut-slot-number">'+String(i+1).padStart(2,"0")+'</div><div class="laut-slot-fields"><label>PLAYLIST-ID<input type="number" min="1" data-slot-field="playlist_id" data-index="'+i+'" value="'+esc(entry.playlist_id??"")+'"></label><label>DAUER (MIN.)<input type="number" min="1" max="1440" data-slot-field="duration" data-index="'+i+'" value="'+esc(entry.duration??"")+'"></label><label>SLOT<input type="number" min="0" data-slot-field="slot" data-index="'+i+'" value="'+esc(entry.slot??i)+'"></label><div class="laut-slot-added"><small>HINZUGEFÜGT</small><span>'+esc(entry.added_at?new Date(entry.added_at).toLocaleString("de-DE"):"—")+'</span><small>VON: '+esc(entry.added_by??"—")+'</small></div></div><div class="laut-slot-tools"><button class="mini" type="button" data-slot-up="'+i+'" '+(i===0?"disabled":"")+'>↑</button><button class="mini" type="button" data-slot-down="'+i+'" '+(i===entries.length-1?"disabled":"")+'>↓</button><button class="danger-mini" type="button" data-slot-remove="'+i+'">ENTFERNEN</button></div></div>').join(""):'<div class="empty">Keine Slots im Sendeplan. Über „+ Slot“ kannst du einen Eintrag vorbereiten.</div>';
+ $("lautScheduleEntries").innerHTML=entries.length?entries.map((entry,i)=>{
+  const pl=lautPlaylists.find(item=>Number(item.id)===Number(entry.playlist_id));
+  const playlistName=entry.playlist?.title||entry.playlist_name||entry.title||pl?.title||("Playlist "+(entry.playlist_id??"unbekannt"));
+  return '<div class="laut-slot" draggable="true" data-slot-index="'+i+'"><div class="laut-slot-number">'+String(i+1).padStart(2,"0")+'</div><div class="laut-slot-fields"><div class="laut-slot-name"><small>SENDUNG / PLAYLIST</small><strong>'+esc(playlistName)+'</strong></div><label>PLAYLIST-ID<input type="number" min="1" data-slot-field="playlist_id" data-index="'+i+'" value="'+esc(entry.playlist_id??"")+'"></label><label>DAUER (MIN.)<input type="number" min="1" max="1440" data-slot-field="duration" data-index="'+i+'" value="'+esc(entry.duration??"")+'"></label><label>SLOT<input type="number" min="0" data-slot-field="slot" data-index="'+i+'" value="'+esc(entry.slot??i)+'"></label><div class="laut-slot-added"><small>HINZUGEFÜGT</small><span>'+esc(entry.added_at?new Date(entry.added_at).toLocaleString("de-DE"):"—")+'</span><small>VON: '+esc(entry.added_by??"—")+'</small></div></div><div class="laut-slot-tools"><button class="mini" type="button" data-slot-up="'+i+'" '+(i===0?"disabled":"")+'>↑</button><button class="mini" type="button" data-slot-down="'+i+'" '+(i===entries.length-1?"disabled":"")+'>↓</button><button class="danger-mini" type="button" data-slot-remove="'+i+'">ENTFERNEN</button></div></div>';
+ }).join(""):'<div class="empty">Keine Slots im Sendeplan. Über „+ Slot“ kannst du einen Eintrag vorbereiten.</div>';
  $("lautScheduleEntries").querySelectorAll("[data-slot-field]").forEach(input=>input.addEventListener("change",()=>{const idx=Number(input.dataset.index),key=input.dataset.slotField,value=Number(input.value);if(!Number.isFinite(value)||value<0||(key!=="slot"&&value<1)){input.value=lautScheduleDraft.entries[idx][key]??"";return;}lautScheduleDraft.entries[idx][key]=value;syncLautScheduleJson();renderLautScheduleEditor();}));
  $("lautScheduleEntries").querySelectorAll("[data-slot-remove]").forEach(b=>b.onclick=()=>{lautScheduleDraft.entries.splice(Number(b.dataset.slotRemove),1);lautScheduleDraft.entries.forEach((e,i)=>e.slot=i);syncLautScheduleJson();renderLautScheduleEditor();});
  $("lautScheduleEntries").querySelectorAll("[data-slot-up],[data-slot-down]").forEach(b=>b.onclick=()=>{const i=Number(b.dataset.slotUp??b.dataset.slotDown),j=i+(b.dataset.slotUp!==undefined?-1:1);if(j<0||j>=entries.length)return;[entries[i],entries[j]]=[entries[j],entries[i]];entries.forEach((e,n)=>e.slot=n);syncLautScheduleJson();renderLautScheduleEditor();});
@@ -455,8 +471,12 @@ function renderLautScheduleEditor(){
 }
 function syncLautScheduleJson(){if(lautScheduleDraft)$("lautScheduleJson").value=JSON.stringify(lautScheduleDraft,null,2);}
 async function loadLautSchedule(){
- try{const data=await laut.schedule(lautStationId());lautScheduleDraft=Array.isArray(data)?(data[0]||{entries:[]}):data||{entries:[]};if(!Array.isArray(lautScheduleDraft.entries))lautScheduleDraft.entries=[];$("lautScheduleJson").value=JSON.stringify(lautScheduleDraft,null,2);renderLautScheduleEditor();lautStatus("lautScheduleStatus","SENDEPLAN VOM LAUT.FM SERVER GELADEN · "+lautScheduleDraft.entries.length+" SLOTS");}
- catch(e){lautStatus("lautScheduleStatus","FEHLER: "+lautErr(e));$("lautScheduleMeta").textContent="SENDEPLAN NICHT VERFÜGBAR";}
+ try{
+  const data=await laut.schedule(lautStationId());lautScheduleDraft=Array.isArray(data)?(data[0]||{entries:[]}):data||{entries:[]};
+  if(!Array.isArray(lautScheduleDraft.entries))lautScheduleDraft.entries=[];
+  $("lautScheduleJson").value=JSON.stringify(lautScheduleDraft,null,2);renderLautScheduleEditor();
+  lautStatus("lautScheduleStatus","SENDEPLAN VOM LAUT.FM SERVER GELADEN · "+lautScheduleDraft.entries.length+" SLOTS");
+ }catch(e){lautStatus("lautScheduleStatus","FEHLER: "+lautErr(e));$("lautScheduleMeta").textContent="SENDEPLAN NICHT VERFÜGBAR";}
 }
 $("lautReloadSchedule")?.addEventListener("click",()=>{if(confirm("Lokale, noch nicht gespeicherte Änderungen verwerfen und den Serverplan neu laden?"))loadLautSchedule();});
 $("lautAddSlot")?.addEventListener("click",()=>{if(!lautScheduleDraft)return;lautScheduleDraft.entries.push({added_at:new Date().toISOString(),added_by:null,duration:30,playlist_id:null,slot:lautScheduleDraft.entries.length});syncLautScheduleJson();renderLautScheduleEditor();});
@@ -508,7 +528,7 @@ function drawTimeline(){
  hours.innerHTML=Array.from({length:17},(_,i)=>`<span>${String(i+8).padStart(2,"0")}:00</span>`).join("");
  const blocks=$("timelineBlocks"),day=blocksForDay();
  const colors={Song:"song",Moderation:"moderation",Werbung:"werbung",News:"news",Traffic:"traffic",Interview:"interview"};
- blocks.innerHTML=day.map((s,row)=>{const mins=minutesOf(s)-480,left=Math.max(0,Math.min(100,mins/960*100)),width=Math.max(2,Number(s.duration||10)/960*100),top=8+row*48;return `<button type="button" draggable="true" class="time-block ${colors[s.type]||"song"}" data-block="${s._index}" style="left:${left}%;width:${width}%;top:${top}px" title="Ziehen zum Verschieben · Anklicken zum Bearbeiten"><span>${esc(s.title)} · ${esc(s.time)} · ${Number(s.duration||10)} min</span><i class="resize-handle" title="Dauer ziehen"></i></button>`}).join("");
+ blocks.innerHTML=day.map((s,row)=>{const mins=minutesOf(s)-480,left=Math.max(0,Math.min(100,mins/960*100)),width=Math.max(2,Number(s.duration||10)/960*100),top=8+row*48;return `<button type="button" draggable="true" class="time-block ${colors[s.type]||"song"}" data-block="${s._index}" style="left:${left}%;width:${width}%;top:${top}px" title="Ziehen zum Verschieben · Anklicken zum Bearbeiten"><span><b>${esc(s.title)}</b> · ${esc(s.time)} · ${Number(s.duration||10)} min${s.host?" · "+esc(s.host):""}</span><i class="resize-handle" title="Dauer ziehen"></i></button>`}).join("");
   if(!day.length)blocks.innerHTML='<div class="timeline-empty-hint"><b>NOCH KEINE PROGRAMMBLÖCKE</b><span>Links einen Block anlegen, einen Typ hierher ziehen oder direkt in die Zeitachse klicken.</span></div>';
  blocks.style.height=Math.max(620,day.length*48+60)+"px";
  $("timelineSummary").textContent=day.length+" PROGRAMMBLÖCKE · "+new Date(selectedDate+"T12:00:00").toLocaleDateString("de-DE");
@@ -564,13 +584,15 @@ $("settingsForm").onsubmit=e=>{e.preventDefault();localStorage.setItem("rr_app_i
 $("functionName").value=localStorage.getItem("rr_function_name")||"studioPublish";$("siteUrl").value=localStorage.getItem("rr_site")||"https://recklessrecords.base44.app";
 $("publishButton").onclick=async()=>{const functionName=$("functionName").value.trim()||"studioPublish",type=$("publishType").value,idx=Number($("publishItem").value),item=(type==="article"?articles:shows)[idx];if(!base44){$("publishStatus").textContent="PUBLISHING-ANBINDUNG WIRD IN EINER FOLGEPHASE AUF SUPABASE UMGESTELLT";return;}if(!item){$("publishStatus").textContent="KEIN INHALT AUSGEWÄHLT";return;}if(!confirm("Inhalt über die angemeldete Base44-Sitzung veröffentlichen?"))return;try{$("publishStatus").textContent="SENDE AN BASE44 …";const response=await base44.functions.invoke(functionName,{action:"publish",type,content:item});const result=response.data;if(result?.success===false)throw new Error(result.message||"Base44 hat die Veröffentlichung abgelehnt.");$("publishStatus").textContent="BASE44 HAT DIE ANFRAGE ANGENOMMEN · "+(result?.message||"ERFOLGREICH");}catch(err){$("publishStatus").textContent="FEHLER: "+(err.response?.data?.error||err.message||"Base44-Aufruf fehlgeschlagen")+" · FUNKTION/RECHTE PRÜFEN";}};
 $("mediaFiles").onchange=e=>{for(const f of e.target.files){const url=URL.createObjectURL(f);const tile=document.createElement("div");tile.className="media-tile";const img=document.createElement("img");img.src=url;const name=document.createElement("div");name.textContent=f.name;tile.append(img,name);$("mediaList").append(tile);}};
-window.studioInfo?.getVersion?.().then(version=>{const el=$("appVersion");if(el)el.textContent="v"+version;}).catch(()=>{const el=$("appVersion");if(el)el.textContent="v0.0.1544";});
+window.studioInfo?.getVersion?.().then(version=>{const el=$("appVersion");if(el)el.textContent="v"+version;}).catch(()=>{const el=$("appVersion");if(el)el.textContent="v0.0.1546";});
 
 // ---- Radio operations suite: local-first playout, live desk, ads, team and analytics ----
 const rrRead=(key,fallback=[])=>{try{return JSON.parse(localStorage.getItem(key)||JSON.stringify(fallback));}catch{return fallback;}};
 const rrWrite=(key,value)=>localStorage.setItem(key,JSON.stringify(value));
 let rrTracks=rrRead("rr_music"),rrQueue=rrRead("rr_music_queue"),rrHistory=rrRead("rr_play_history"),rrCues=rrRead("rr_cues"),rrHotkeys=rrRead("rr_hotkeys"),rrAds=rrRead("rr_ad_campaigns");
 const rrAudio=$("studioAudio");let rrAudioUrls=new Map(),rrQueueIndex=0,rrCountdownTimer=null,rrCountdownEnd=0,rrLastTrackIds=[];
+let rrAutoDjEnabled=false,rrAutoDjScheduleGuard=rrRead("rr_auto_dj_schedule_guard",false)===true,rrAutoDjAvoidRepeats=Math.max(0,Math.min(20,Number(rrRead("rr_auto_dj_avoid_repeats",5))||0));
+let rrAutoDjManualPause=false,rrAutoDjPending=false,rrAutoDjLastBlockKey="",rrAutoDjRetryAt=0;
 
 const RR_AUDIO_DB="reckless-audio-v1";
 function rrOpenAudioDb(){return new Promise((resolve,reject)=>{const req=indexedDB.open(RR_AUDIO_DB,1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains("blobs"))req.result.createObjectStore("blobs");};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
@@ -649,42 +671,169 @@ function renderMusic(){
  $("musicList").querySelectorAll("[data-music-queue]").forEach(b=>b.onclick=()=>{rrQueue.push(Number(b.dataset.musicQueue));rrWrite("rr_music_queue",rrQueue);renderMusic();});
  $("musicList").querySelectorAll("[data-music-delete]").forEach(b=>b.onclick=async()=>{const n=Number(b.dataset.musicDelete),t=rrTracks[n];if(!confirm("Track aus der Bibliothek entfernen?"))return;try{if(t.cloudId){const r=await fetch(SUPABASE_URL+"/rest/v1/music_tracks?id=eq."+encodeURIComponent(t.cloudId),{method:"DELETE",headers:rrAuthHeaders()});if(!r.ok)throw new Error("Cloud-Löschung nicht erlaubt");}rrTracks.splice(n,1);rrWrite("rr_music",rrTracks);rrQueue=rrQueue.filter(x=>x!==n).map(x=>x>n?x-1:x);rrWrite("rr_music_queue",rrQueue);renderMusic();}catch(e){alert(e.message);}});
 }
-async function playTrack(index){
- const t=rrTracks[index];if(!t)return;
- try{const url=await rrTrackUrl({...t,_index:index});rrAudio.src=url;await rrAudio.play();$("musicNowPlaying").textContent="ON AIR · "+t.title+" — "+t.artist;
- const event={track_id:t.cloudId||null,title:t.title,artist:t.artist,played_at:new Date().toISOString(),source:"Studio Playout"};
- rrHistory.unshift({title:t.title,artist:t.artist,playedAt:event.played_at,source:event.source});rrHistory=rrHistory.slice(0,500);rrWrite("rr_play_history",rrHistory);
- if(rrCloudReady())fetch(SUPABASE_URL+"/rest/v1/play_events",{method:"POST",headers:{...rrAuthHeaders(),"Content-Type":"application/json"},body:JSON.stringify(event)}).catch(()=>{});
- }catch(e){$("musicNowPlaying").textContent="PLAYOUT FEHLER · "+e.message;}
+async function playTrack(index, autoStart=false){
+ const t=rrTracks[index];if(!t){if(autoStart)rrAutoDjPending=false;return;}
+ if(autoStart)rrAutoDjPending=true;
+ try{
+  const url=await rrTrackUrl({...t,_index:index});
+  rrAudio.src=url;
+  await rrAudio.play();
+  rrAutoDjPending=false;
+  $("musicNowPlaying").textContent="ON AIR · "+t.title+" — "+t.artist;
+  const event={track_id:t.cloudId||null,title:t.title,artist:t.artist,played_at:new Date().toISOString(),source:"Studio Playout"};
+  rrHistory.unshift({title:t.title,artist:t.artist,playedAt:event.played_at,source:event.source});rrHistory=rrHistory.slice(0,500);rrWrite("rr_play_history",rrHistory);
+  if(rrCloudReady())fetch(SUPABASE_URL+"/rest/v1/play_events",{method:"POST",headers:{...rrAuthHeaders(),"Content-Type":"application/json"},body:JSON.stringify(event)}).catch(()=>{});
+  renderAutomationDesk();
+ }catch(e){
+  rrAutoDjPending=false;
+  if(autoStart)rrAutoDjRetryAt=Date.now()+5000;
+  $("musicNowPlaying").textContent="PLAYOUT FEHLER · "+e.message;
+  renderAutomationDesk();
+ }
 }
 $("musicForm")?.addEventListener("submit",async e=>{
- e.preventDefault();const f=$("musicFile").files[0];if(!f)return;
- if(f.size>100*1024*1024){alert("Datei ist größer als 100 MB.");return;}
- const track={title:$("musicTitle").value.trim(),artist:$("musicArtist").value.trim(),genre:$("musicGenre").value,playlist:$("musicPlaylist").value.trim(),rotation:$("musicRotation").value,fileName:f.name,mime:f.type,addedAt:new Date().toISOString()};
- const submit=e.target.querySelector('button[type="submit"],button:not([type])');if(submit)submit.disabled=true;
+ e.preventDefault();
+ const files=[...Array.from($("musicFile")?.files||[]),...Array.from($("musicFolder")?.files||[])].filter((file,index,array)=>array.findIndex(other=>other.name===file.name&&other.size===file.size&&other.lastModified===file.lastModified)===index).filter(file=>file.type.startsWith("audio/")||/\.(mp3|wav|m4a|aac|ogg|flac|aiff?)$/i.test(file.name));
+ if(!files.length){alert("Bitte mindestens eine Audiodatei oder einen Musikordner auswählen.");return;}
+ const tooLarge=files.filter(file=>file.size>100*1024*1024);
+ if(tooLarge.length){alert(tooLarge.length+" Datei(en) überschreiten das 100-MB-Limit und werden übersprungen.");}
+ const queue=files.filter(file=>file.size<=100*1024*1024);
+ const submit=e.target.querySelector('button[type="submit"]');if(submit)submit.disabled=true;
+ const progress=$("musicImportProgress");let success=0,failed=0;
  try{
-  if(rrCloudReady()){
-   rrCloudStatus("AUDIODATEI WIRD DIREKT IN DIE PRIVATE CLOUD HOCHGELADEN …");
-   const cloud=await rrCloudUploadTrack(track,f);Object.assign(track,{cloudId:cloud.id,object_path:cloud.object_path,remote:true});
-   rrTracks.unshift(track);rrWrite("rr_music",rrTracks);rrCloudStatus("CLOUD UPLOAD ERFOLGREICH · "+track.title);
-  }else{
-   track.localBlobKey="track-"+crypto.randomUUID();await rrBlobPut(track.localBlobKey,f);rrTracks.unshift(track);rrWrite("rr_music",rrTracks);rrCloudStatus("OFFLINE-TRACK SICHER LOKAL GESPEICHERT · IndexedDB");
+  for(let i=0;i<queue.length;i++){
+   const file=queue[i],cleanName=file.name.split("/").pop().replace(/\.[^.]+$/,"").trim()||file.name;
+   const track={title:($("musicTitle").value.trim()&&queue.length===1)?$("musicTitle").value.trim():cleanName,artist:$("musicArtist").value.trim()||"Unbekannter Interpret",genre:$("musicGenre").value,playlist:$("musicPlaylist").value.trim(),rotation:$("musicRotation").value,fileName:file.name,mime:file.type||"audio/mpeg",addedAt:new Date().toISOString()};
+   if(progress)progress.textContent="IMPORTIERE "+(i+1)+" / "+queue.length+" · "+file.name;
+   try{
+    if(rrCloudReady()){
+     const cloud=await rrCloudUploadTrack(track,file);Object.assign(track,{cloudId:cloud.id,object_path:cloud.object_path,remote:true});
+    }else{
+     track.localBlobKey="track-"+crypto.randomUUID();await rrBlobPut(track.localBlobKey,file);
+    }
+    rrTracks.unshift(track);success++;
+    rrWrite("rr_music",rrTracks);
+   }catch(fileError){failed++;console.warn("Musikimport fehlgeschlagen:",file.name,fileError);}
   }
-  e.target.reset();renderMusic();
+  renderMusic();
+  if(progress)progress.textContent="FERTIG · "+success+" TRACKS IMPORTIERT · "+failed+" FEHLER · "+(files.length-queue.length)+" ZU GROSS ÜBERSPRUNGEN";
+  rrCloudStatus((rrCloudReady()?"CLOUD":"LOKAL / INDEXEDDB")+" · "+success+" VON "+files.length+" TRACKS ÜBERNOMMEN",failed>0);
+  e.target.reset();
  }catch(err){rrCloudStatus("IMPORT FEHLGESCHLAGEN: "+err.message,true);}
  finally{if(submit)submit.disabled=false;}
 });
 
-$("musicPlay")?.addEventListener("click",()=>{if(rrQueue.length){rrQueueIndex=0;playTrack(rrQueue[rrQueueIndex]);}else if(rrTracks.length)playTrack(0);else $("musicNowPlaying").textContent="ZUERST Tracks importieren.";});
-$("musicPause")?.addEventListener("click",()=>rrAudio?.pause());
+$("musicPlay")?.addEventListener("click",async()=>{
+ rrAutoDjManualPause=false;
+ if(rrAudio?.src&&rrAudio.paused&&!rrAudio.ended){try{await rrAudio.play();}catch(e){$("musicNowPlaying").textContent="WIEDERGABE FEHLER · "+e.message;}renderAutomationDesk();return;}
+ if(rrQueue.length){const idx=rrQueue.shift();rrWrite("rr_music_queue",rrQueue);renderMusic();playTrack(idx,rrAutoDjEnabled);renderAutomationDesk();return;}
+ if(rrTracks.length)playTrack(0,rrAutoDjEnabled);else $("musicNowPlaying").textContent="ZUERST Tracks importieren.";
+});
+$("musicPause")?.addEventListener("click",()=>{rrAutoDjManualPause=true;rrAudio?.pause();renderAutomationDesk();});
 $("musicNext")?.addEventListener("click",()=>rrPlayNext());
 $("musicShuffle")?.addEventListener("click",()=>{for(let i=rrQueue.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[rrQueue[i],rrQueue[j]]=[rrQueue[j],rrQueue[i]];}rrWrite("rr_music_queue",rrQueue);renderMusic();});
-function rrPlayNext(){
- if(rrQueue.length){const idx=rrQueue.shift();rrWrite("rr_music_queue",rrQueue);renderMusic();playTrack(idx);return;}
- const eligible=rrTracks.map((t,i)=>({...t,index:i})).filter(t=>t.rotation!=="library"&&!rrLastTrackIds.includes(t.cloudId||t.index));
- if(!eligible.length){rrLastTrackIds=[];const fallback=rrTracks.map((t,i)=>({...t,index:i})).filter(t=>t.rotation!=="library");if(!fallback.length){$("musicNowPlaying").textContent="AUTO-ROTATION · KEINE TRACKS FREIGEGEBEN";return;}eligible.push(...fallback);}
- const rank={power:5,A:4,B:3,C:2,recurrent:1};const pool=eligible.filter(t=>(rank[t.rotation]||1)>0);const total=pool.reduce((sum,t)=>sum+(rank[t.rotation]||1),0);let ticket=Math.random()*total;let pick=pool[0];for(const candidate of pool){ticket-=(rank[candidate.rotation]||1);if(ticket<=0){pick=candidate;break;}}rrLastTrackIds.push(pick.cloudId||pick.index);if(rrLastTrackIds.length>Math.min(5,rrTracks.length-1))rrLastTrackIds.shift();playTrack(pick.index);
+function rrCurrentShowBlock(){
+ const now=new Date(),date=todayISO(),minutes=now.getHours()*60+now.getMinutes();
+ return shows.filter(s=>s.date===date&&minutes>=minutesOf(s)&&minutes<minutesOf(s)+Number(s.duration||10))
+  .sort((a,b)=>minutesOf(b)-minutesOf(a))[0]||null;
 }
+function rrAutoDjAllowed(){
+ if(!rrAutoDjScheduleGuard)return true;
+ return rrCurrentShowBlock()?.type==="Song";
+}
+function rrAutomationStatus(message){
+ const el=$("autoDjScheduleStatus");if(el)el.textContent=message;
+}
+function renderAutomationDesk(){
+ const block=rrCurrentShowBlock();
+ const state=$("autoDjStateLabel"),hint=$("autoDjStateHint"),signal=$("autoDjSignal");
+ const start=$("autoDjStart"),stop=$("autoDjStop"),guard=$("autoDjScheduleGuard"),avoid=$("autoDjAvoidRepeats");
+ if(state)state.textContent=rrAutoDjEnabled?(rrAutoDjAllowed()?"AUTO-DJ AKTIV":"AUTO-DJ WARTET"):"AUTO-DJ AUS";
+ if(hint)hint.textContent=rrAutoDjEnabled?(rrAutoDjAllowed()?"Die gewichtete Rotation ist aktiv und spielt nach Queue-Ende automatisch weiter.":"Wartet auf einen aktiven Song-Block im Show Planner."):"Die Rotation ist angehalten. Die manuelle Musikwarteschlange kann weiterhin einzeln abgespielt werden.";
+ if(signal)signal.classList.toggle("active",rrAutoDjEnabled&&rrAutoDjAllowed());
+ if(start)start.disabled=rrAutoDjEnabled;
+ if(stop)stop.disabled=!rrAutoDjEnabled;
+ if(guard)guard.checked=rrAutoDjScheduleGuard;
+ if(avoid){avoid.value=String(rrAutoDjAvoidRepeats);const out=$("autoDjAvoidRepeatsLabel");if(out)out.value=rrAutoDjAvoidRepeats+" Titel";}
+ const current=$("autoDjCurrentShow"),meta=$("autoDjCurrentShowMeta");
+ if(current)current.textContent=block?block.title:"Kein aktiver Block";
+ if(meta)meta.textContent=block?block.time+" · "+block.duration+" Min. · "+block.type:"Heute läuft laut lokalem Show Planner gerade kein Programmblock";
+ const playing=$("musicNowPlaying")?.textContent||"";
+ const nowPlaying=$("autoDjNowPlaying");
+ if(nowPlaying)nowPlaying.textContent=rrAudio&&!rrAudio.paused?playing.replace(/^ON AIR · /,""):"Kein Titel wird wiedergegeben";
+ const queue=$("autoDjQueueCount");if(queue)queue.textContent=rrQueue.length+" Titel";
+ if(!rrAutoDjScheduleGuard)rrAutomationStatus("PLAN-GUARD AUS · Auto-DJ läuft unabhängig vom Show Planner.");
+ else if(block?.type==="Song")rrAutomationStatus("PLAN-GUARD AKTIV · Song-Block läuft · Auto-DJ darf spielen.");
+ else rrAutomationStatus("PLAN-GUARD AKTIV · Wartet auf einen Song-Block; laufender Titel darf zu Ende spielen.");
+}
+function rrAutoDjTick(){
+ if(rrAutoDjEnabled){
+  if(rrAutoDjScheduleGuard){
+   const block=rrCurrentShowBlock();
+   const key=block?([block.date,block.time,block.title,block.type].join("|")):"no-active-block";
+   if(key!==rrAutoDjLastBlockKey)rrAutoDjLastBlockKey=key;
+  }
+  if(rrAutoDjAllowed()&&rrAudio?.paused&&!rrAutoDjPending&&!rrAutoDjManualPause&&Date.now()>=rrAutoDjRetryAt){
+   rrPlayNext();
+  }
+ }
+ if($("automation")?.classList.contains("active"))renderAutomationDesk();
+}
+function rrPlayNext(){
+ if(rrAutoDjEnabled&&rrAutoDjScheduleGuard&&!rrAutoDjAllowed()){
+  $("musicNowPlaying").textContent="AUTO-DJ WARTET · Show Planner hat aktuell keinen Song-Block.";
+  renderAutomationDesk();return;
+ }
+ if(rrQueue.length){const idx=rrQueue.shift();rrWrite("rr_music_queue",rrQueue);renderMusic();playTrack(idx,rrAutoDjEnabled);renderAutomationDesk();return;}
+ if(!rrAutoDjEnabled){
+  $("musicNowPlaying").textContent="QUEUE BEENDET · AUTO-DJ IST AUS.";
+  renderAutomationDesk();return;
+ }
+ const avoid=rrAutoDjAvoidRepeats;
+ const recent=avoid?new Set(rrLastTrackIds.slice(-avoid)) : new Set();
+ let eligible=rrTracks.map((t,i)=>({...t,index:i,key:t.cloudId||t.localBlobKey||i}))
+  .filter(t=>t.rotation!=="library"&&!recent.has(t.key));
+ if(!eligible.length&&avoid>0){
+  eligible=rrTracks.map((t,i)=>({...t,index:i,key:t.cloudId||t.localBlobKey||i})).filter(t=>t.rotation!=="library");
+ }
+ if(!eligible.length){
+  rrAutoDjRetryAt=Date.now()+5000;
+  $("musicNowPlaying").textContent="AUTO-DJ · KEINE TRACKS FÜR DIE ROTATION FREIGEGEBEN";
+  renderAutomationDesk();return;
+ }
+ const rank={power:5,A:4,B:3,C:2,recurrent:1};
+ const pool=eligible.map(t=>({...t,weight:rank[t.rotation]||1})).filter(t=>t.weight>0);
+ const total=pool.reduce((sum,t)=>sum+t.weight,0);
+ if(!pool.length||total<=0){rrAutoDjRetryAt=Date.now()+5000;$("musicNowPlaying").textContent="AUTO-DJ · KEINE GÜLTIGE ROTATION";renderAutomationDesk();return;}
+ let ticket=Math.random()*total,pick=pool[0];
+ for(const candidate of pool){ticket-=candidate.weight;if(ticket<=0){pick=candidate;break;}}
+ rrLastTrackIds.push(pick.key);
+ while(rrLastTrackIds.length>avoid)rrLastTrackIds.shift();
+ playTrack(pick.index,true);
+}
+$("autoDjStart")?.addEventListener("click",()=>{
+ rrAutoDjEnabled=true;rrAutoDjManualPause=false;rrAutoDjRetryAt=0;
+ renderAutomationDesk();
+ if(!rrAudio||rrAudio.paused||rrAudio.ended){if(rrAutoDjAllowed())rrPlayNext();else rrAutomationStatus("AUTO-DJ AKTIVIERT · Wartet auf einen aktiven Song-Block im Show Planner.");}
+ else rrAutomationStatus("AUTO-DJ AKTIVIERT · Der laufende Titel spielt zu Ende; danach übernimmt die Rotation.");
+});
+$("autoDjStop")?.addEventListener("click",()=>{
+ rrAutoDjEnabled=false;rrAutoDjManualPause=false;rrAutoDjPending=false;rrAutoDjRetryAt=0;rrAudio?.pause();
+ $("musicNowPlaying").textContent="AUTO-DJ GESTOPPT · lokale Wiedergabe pausiert.";
+ renderAutomationDesk();
+});
+$("autoDjScheduleGuard")?.addEventListener("change",event=>{
+ rrAutoDjScheduleGuard=!!event.target.checked;rrWrite("rr_auto_dj_schedule_guard",rrAutoDjScheduleGuard);rrAutoDjLastBlockKey="";
+ renderAutomationDesk();
+ if(rrAutoDjEnabled&&rrAutoDjAllowed()&&rrAudio?.paused&&!rrAutoDjManualPause)rrPlayNext();
+});
+$("autoDjAvoidRepeats")?.addEventListener("input",event=>{
+ rrAutoDjAvoidRepeats=Math.max(0,Math.min(20,Number(event.target.value)||0));
+ rrWrite("rr_auto_dj_avoid_repeats",rrAutoDjAvoidRepeats);
+ const out=$("autoDjAvoidRepeatsLabel");if(out)out.value=rrAutoDjAvoidRepeats+" Titel";
+});
+setInterval(rrAutoDjTick,1000);
+
 rrAudio?.addEventListener("ended",()=>rrPlayNext());
 rrAudio?.addEventListener("error",()=>{if(rrAudio.src)$("musicNowPlaying").textContent="AUDIO-DEKODIERFEHLER · Datei/Format prüfen.";});
 $("musicSearch")?.addEventListener("input",renderMusic);
@@ -699,9 +848,141 @@ $("clockStart")?.addEventListener("click",()=>{rrCountdownEnd=Date.now()+Math.ma
 $("clockStop")?.addEventListener("click",()=>{rrCountdownEnd=0;clearInterval(rrCountdownTimer);$("clockCountdown").textContent="GESTOPPT";});
 function renderAds(){$("adList").innerHTML=rrAds.length?rrAds.map((a,i)=>'<div class="item"><strong>'+esc(a.name)+' — '+esc(a.client)+'</strong><small>'+esc(a.start)+' bis '+esc(a.end)+' · '+esc(a.window)+' · '+a.frequency+' Spots/Tag · '+a.length+' Sek. · '+esc(a.status)+'</small><div class="item-actions"><button class="mini" data-ad-status="'+i+'">STATUS WECHSELN</button><button class="danger-mini" data-ad-delete="'+i+'">LÖSCHEN</button></div></div>').join(""):'<div class="empty">Keine Kampagnen angelegt.</div>';document.querySelectorAll("[data-ad-status]").forEach(b=>b.onclick=()=>{const a=rrAds[Number(b.dataset.adStatus)],states=["Entwurf","Freigegeben","Aktiv","Pausiert","Abgeschlossen"];a.status=states[(states.indexOf(a.status)+1)%states.length];rrWrite("rr_ad_campaigns",rrAds);renderAds();});document.querySelectorAll("[data-ad-delete]").forEach(b=>b.onclick=()=>{rrAds.splice(Number(b.dataset.adDelete),1);rrWrite("rr_ad_campaigns",rrAds);renderAds();});}
 $("adForm")?.addEventListener("submit",e=>{e.preventDefault();if($("adEnd").value<$("adStart").value){alert("Enddatum darf nicht vor dem Startdatum liegen.");return;}rrAds.unshift({name:$("adName").value,client:$("adClient").value,length:Number($("adLength").value),start:$("adStart").value,end:$("adEnd").value,window:$("adWindow").value,frequency:Number($("adFrequency").value),status:$("adStatus").value,createdAt:new Date().toISOString()});rrWrite("rr_ad_campaigns",rrAds);e.target.reset();renderAds();});
-async function loadTeamDesk(){const me=currentProfile||{};$("teamMe").textContent=(me.email||"Konto") +" · Rolle: "+(me.role||"nicht geladen");const token=supabaseSession?.access_token;if(!token){$("teamList").textContent="Bitte anmelden, um Teamdaten zu laden.";return;}try{const response=await fetch(SUPABASE_URL+"/rest/v1/profiles?select=id,email,role,created_at&order=created_at.asc",{headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:"Bearer "+token}});const data=await response.json();if(!response.ok)throw new Error(data.message||"Profilabfrage nicht erlaubt");$("teamList").innerHTML=data.map(p=>'<div class="item"><strong>'+esc(p.email||"Unbekannter Nutzer")+'</strong><small>'+esc(p.role||"viewer")+' · '+esc(p.created_at?new Date(p.created_at).toLocaleDateString("de-DE"):"")+'</small></div>').join("")||'<div class="empty">Noch keine Teamprofile sichtbar.</div>';}catch(err){$("teamList").textContent="TEAMDATEN NICHT VERFÜGBAR · "+err.message+" · Prüfe die profiles-RLS-Regeln."}}
+async function loadTeamDesk(){
+ const me=currentProfile||{},role=me.role||"viewer",canInvite=["owner","admin"].includes(role);
+ $("teamMe").textContent=(me.email||"Konto")+" · Rolle: "+role;
+ const form=$("teamInviteForm");if(form)form.hidden=!canInvite;
+ const token=supabaseSession?.access_token;
+ if(!token){$("teamList").textContent="Bitte anmelden, um Teamdaten zu laden.";return;}
+ try{
+  const response=await fetch(SUPABASE_URL+"/rest/v1/profiles?select=id,email,display_name,role,created_at&order=created_at.asc",{headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:"Bearer "+token}});
+  const data=await response.json();if(!response.ok)throw new Error(data.message||"Profilabfrage nicht erlaubt");
+  $("teamList").innerHTML=data.map(p=>'<div class="item"><strong>'+esc(p.display_name||p.email||"Unbekannter Nutzer")+'</strong><small>'+esc(p.email||"")+' · '+esc(p.role||"viewer")+' · '+esc(p.created_at?new Date(p.created_at).toLocaleDateString("de-DE"):"")+'</small></div>').join("")||'<div class="empty">Noch keine Teamprofile sichtbar.</div>';
+ }catch(err){$("teamList").textContent="TEAMDATEN NICHT VERFÜGBAR · "+err.message+" · Prüfe die profiles-RLS-Regeln."}
+}
+$("teamInviteForm")?.addEventListener("submit",async e=>{
+ e.preventDefault();
+ const role=currentProfile?.role||"viewer";
+ if(!["owner","admin"].includes(role)){$("teamInviteStatus").textContent="KEINE BERECHTIGUNG · NUR OWNER / ADMIN";return;}
+ const button=$("teamInviteSubmit");button.disabled=true;$("teamInviteStatus").textContent="EINLADUNG WIRD SERVERSEITIG ERSTELLT …";
+ try{
+  const response=await fetch(SUPABASE_URL+"/functions/v1/create-team-invite",{method:"POST",headers:{...rrAuthHeaders(),"Content-Type":"application/json"},body:JSON.stringify({email:$("teamInviteEmail").value.trim(),displayName:$("teamInviteName").value.trim(),role:$("teamInviteRole").value})});
+  const result=await response.json();if(!response.ok)throw new Error(result.error||result.message||"Einladung fehlgeschlagen");
+  $("teamInviteStatus").textContent="EINLADUNG VERSENDET · "+(result.email||$("teamInviteEmail").value.trim())+" · ROLLE "+result.role;
+  e.target.reset();await loadTeamDesk();
+ }catch(err){$("teamInviteStatus").textContent="EINLADUNG FEHLGESCHLAGEN · "+err.message;}
+ finally{button.disabled=false;}
+});
 $("teamRefresh")?.addEventListener("click",loadTeamDesk);
-function renderRadioStats(){const played=rrHistory.length,minutes=rrHistory.reduce((sum,h)=>sum+Number(h.duration||0),0),today=todayISO(),todayShows=shows.filter(s=>s.date===today),byType={};for(const s of shows)byType[s.type]=(byType[s.type]||0)+1;const kpis=[["PLAY EVENTS",played],["TRACKS IN LIBRARY",rrTracks.length],["SHOWS TODAY",todayShows.length],["AD CAMPAIGNS",rrAds.length]];$("radioKpis").innerHTML=kpis.map(([k,v])=>'<div class="admin-stat"><small>'+k+'</small><b>'+v+'</b></div>').join("");$("radioHistory").innerHTML=rrHistory.slice(0,30).map(h=>'<div class="item"><strong>'+esc(h.title)+' — '+esc(h.artist)+'</strong><small>'+esc(new Date(h.playedAt).toLocaleString("de-DE"))+' · '+esc(h.source||"Playout")+'</small></div>').join("")||'<div class="empty">Noch keine Wiedergaben protokolliert.</div>';$("radioShowStats").innerHTML=Object.entries(byType).map(([k,v])=>'<div class="statline"><span>'+esc(k)+'</span><b>'+v+'</b></div>').join("")||'<div class="empty">Keine Programmblöcke vorhanden.</div>';}
+function analyticsMetric(label,value){return '<div class="analytics-metric"><small>'+esc(label)+'</small><strong>'+esc(value===undefined||value===null?"—":String(value))+'</strong></div>';}
+function analyticsRows(rows,formatter){
+ return rows.length?rows.map((row,i)=>'<div class="item"><strong>'+esc(formatter(row,i).title)+'</strong><small>'+esc(formatter(row,i).meta||"")+'</small></div>').join(""):'<div class="empty">Noch keine Daten verfügbar.</div>';
+}
+function renderAnalyticsExternalLinks(){
+ const links=[
+  ["laut.fm","https://laut.fm/recklessrecords","Offizieller Sender · Offenbach am Main","LIVE / STATION"],
+  ["RadioReg","https://radioreg.net/","Öffentlicher Sender-Eintrag · API verfügbar","STREAM / HISTORY"],
+  ["MeinRadioPlayer","https://meinradioplayer.de/recklessrecords","Aktueller Titel und zuletzt gespielte Songs","PLAYER / HISTORY"],
+  ["Online Radio Box","https://onlineradiobox.com/de/recklessrecords/playlist/","Playlist-Historie der letzten sieben Tage","PLAYLIST / EXTERN"],
+  ["radio.de","https://www.radio.de/s/lautfm-recklessrecords","Zusätzlicher Sender-Eintrag","DIRECTORY"],
+  ["RecklessRecords Website","https://recklessrecords.de/","Eigene Website · Events, News und Community","OWN WEBSITE"],
+  ["TuneIn","https://tunein.com/radio/Recklessrecords-s317898/","Zusätzlicher internationaler Sender-Eintrag","DIRECTORY"],
+  ["SoundNode","https://soundnode.de/sender/recklessrecords/","Senderprofil · Hessen, Deutschland","DIRECTORY"]
+ ];
+ $("recklessExternalSources").innerHTML=links.map(([name,url,desc,tag])=>'<a class="external-source" href="'+url+'" target="_blank" rel="noopener noreferrer"><span><b>'+esc(name)+'</b><small>'+esc(desc)+'</small></span><em>'+esc(tag)+' ↗</em></a>').join("");
+}
+function renderRadioStats(){
+ const played=rrHistory.length,today=todayISO(),todayShows=shows.filter(s=>s.date===today),byType={};
+ for(const s of shows)byType[s.type]=(byType[s.type]||0)+1;
+ const kpis=[["STUDIO PLAY EVENTS",played],["MUSIKTITEL",rrTracks.length],["SHOWS HEUTE",todayShows.length],["WERBEKAMPAGNEN",rrAds.length]];
+ $("radioKpis").innerHTML=kpis.map(([k,v])=>'<div class="admin-stat"><small>'+k+'</small><b>'+v+'</b></div>').join("");
+ $("radioHistory").innerHTML=rrHistory.slice(0,30).map(h=>'<div class="item"><strong>'+esc(h.title)+' — '+esc(h.artist)+'</strong><small>'+esc(new Date(h.playedAt).toLocaleString("de-DE"))+' · '+esc(h.source||"Playout")+'</small></div>').join("")||'<div class="empty">Noch keine Studio-Wiedergaben protokolliert.</div>';
+ $("radioShowStats").innerHTML=Object.entries(byType).map(([k,v])=>'<div class="statline"><span>'+esc(k)+'</span><b>'+v+'</b></div>').join("")||'<div class="empty">Keine Programmblöcke vorhanden.</div>';
+ renderAnalyticsExternalLinks();
+}
+function analyticsMetricList(elId,items){
+ const el=$(elId);if(el)el.innerHTML=items.map(([label,value])=>analyticsMetric(label,value)).join("");
+}
+function renderLogBars(elId,log,label){
+ const el=$(elId);if(!el)return;
+ const rows=Object.entries(log||{}).sort((a,b)=>a[0].localeCompare(b[0])).slice(-15);
+ if(!rows.length){el.innerHTML='<div class="empty">Keine Verlaufsdaten von dieser Quelle geliefert.</div>';return;}
+ const max=Math.max(1,...rows.map(x=>Number(x[1])||0));
+ el.innerHTML=rows.map(([date,value])=>'<div class="analytics-log-row"><span>'+esc(date)+'</span><div class="analytics-log-track"><i style="width:'+Math.max(0,Math.min(100,(Number(value)||0)/max*100))+'%"></i></div><b>'+esc(value)+'</b></div>').join("");
+}
+async function loadLautAdminAnalytics(){
+ const status=$("lautAdminAnalyticsStatus");if(status)status.textContent="PRÜFE GESPEICHERTEN RADIOADMIN-TOKEN …";
+ try{
+  if(!window.studioInfo?.laut){throw new Error("Radioadmin-Funktion ist nur in der Windows-Desktop-App verfügbar.");}
+  const token=await laut.tokenStatus();if(!token.configured){throw new Error("Kein Radioadmin-Token gespeichert. Bitte im laut.fm Radioadmin-Bereich verbinden.");}
+  const stations=await laut.stations(),list=Array.isArray(stations)?stations:(stations?.stations||[]);
+  const station=list.find(x=>String(x.name||"").toLowerCase()==="recklessrecords");
+  if(!station?.id)throw new Error("RecklessRecords wurde im Radioadmin-Konto nicht gefunden.");
+  const [stats,tracks]=await Promise.all([laut.listenerStats(Number(station.id)),laut.trackStats({stationId:Number(station.id)})]);
+  analyticsMetricList("lautAdminMetrics",[
+   ["AKTUELLE HÖRER",stats.listeners_now],["RADIOADMIN POSITION",stats.position_now],
+   ["SWITCH-ONS (LETZTER TAG)",Object.values(stats.switchons_log||{}).slice(-1)[0]??"—"],
+   ["TLH (LETZTER TAG)",Object.values(stats.tlh_log||{}).slice(-1)[0]??"—"]
+  ]);
+  renderLogBars("lautAdminHistory",stats.switchons_log,"Switch-ons");
+  renderLogBars("lautAdminTLH",stats.tlh_log,"Total Listening Hours");
+  const rows=Array.isArray(tracks)?tracks:[];
+  $("lautTrackAnalytics").innerHTML=rows.slice(0,25).map(t=>'<div class="item"><strong>'+esc((t.artist?.name||t.artist_name||"Unbekannter Interpret")+" — "+(t.title||"Unbekannter Titel"))+'</strong><small>'+esc(t.started_at||"")+" · "+esc(t.listeners??"—")+" Hörer · "+(t.live?"LIVE":"AUTO-DJ")+'</small></div>').join("")||'<div class="empty">Keine Track-Statistik für heute verfügbar.</div>';
+  if(status)status.textContent="RADIOADMIN VERBUNDEN · "+(station.name||"RECKLESSRECORDS")+" · DATEN AKTUALISIERT";
+ }catch(error){
+  if(status)status.textContent="RADIOADMIN NICHT VERFÜGBAR · "+error.message;
+  $("lautAdminMetrics").innerHTML=analyticsMetric("STATUS","Token / Station prüfen");
+  $("lautAdminHistory").innerHTML='<div class="empty">Hörerhistorie ist erst nach Radioadmin-Anmeldung verfügbar.</div>';
+  $("lautAdminTLH").innerHTML='<div class="empty">Hörstundenverlauf ist erst nach Radioadmin-Anmeldung verfügbar.</div>';
+  $("lautTrackAnalytics").innerHTML='<div class="empty">Trackstatistik ist erst nach Radioadmin-Anmeldung verfügbar.</div>';
+ }
+}
+async function loadLautPublicAnalytics(){
+ const status=$("lautPublicAnalyticsStatus");
+ try{
+  const [info,current,listeners,last]=await Promise.all([
+   lautGet("/station/"+STATION),lautGet("/station/"+STATION+"/current_song"),
+   lautGet("/station/"+STATION+"/listeners"),lautGet("/station/"+STATION+"/last_songs")
+  ]);
+  const cur=Array.isArray(current)?current[0]:current;
+  const count=typeof listeners==="number"?listeners:valueOf(listeners,["listeners","count","current_listeners"],"—");
+  analyticsMetricList("lautPublicMetrics",[["LIVE-HÖRER",count],["AKTUELLER TITEL",trackName(cur)],["INTERPRET",trackArtist(cur)],["STATION",valueOf(info,["name","display_name"],STATION)]]);
+  const rows=asList(last).slice(0,12);
+  $("lautPublicHistory").innerHTML=rows.map(t=>'<div class="item"><strong>'+esc(trackName(t))+' — '+esc(trackArtist(t))+'</strong><small>'+esc(valueOf(t,["started_at","time","played_at"],""))+'</small></div>').join("")||'<div class="empty">Keine Titelhistorie geliefert.</div>';
+  if(status)status.textContent="ÖFFENTLICHE LAUT.FM API · LIVE-DATEN";
+ }catch(error){if(status)status.textContent="ÖFFENTLICHE API NICHT ERREICHBAR · "+error.message;$("lautPublicMetrics").innerHTML=analyticsMetric("STATUS","Nicht erreichbar");}
+}
+async function loadRadioRegAnalytics(){
+ const status=$("radioRegStatus");
+ try{
+  const response=await fetch("https://api.radioreg.net/stream",{headers:{Accept:"application/json"}});
+  if(!response.ok)throw new Error("RadioReg API "+response.status);
+  const streams=await response.json();
+  const matches=(Array.isArray(streams)?streams:[]).filter(s=>String(s.name||"").toLowerCase().replace(/[^a-z0-9]/g,"")==="recklessrecords"||String(s.organization?.name||"").toLowerCase().replace(/[^a-z0-9]/g,"")==="recklessrecords");
+  const stream=matches.find(s=>String(s.name||"").toLowerCase().replace(/[^a-z0-9]/g,"")==="recklessrecords")||matches[0];
+  if(!stream?.id)throw new Error("Kein aktiver RecklessRecords-Stream im RadioReg-Verzeichnis gefunden.");
+  const [history,votes]=await Promise.all([
+   fetch("https://api.radioreg.net/stream/"+encodeURIComponent(stream.id)+"/history").then(r=>{if(!r.ok)throw new Error("Song-Historie "+r.status);return r.json();}),
+   fetch("https://api.radioreg.net/stream/"+encodeURIComponent(stream.id)+"/votes").then(r=>{if(!r.ok)throw new Error("Votes "+r.status);return r.json();})
+  ]);
+  const song=stream.song||history.current||{};
+  analyticsMetricList("radioRegMetrics",[
+   ["STREAM-ID",stream.id],["AKTUELLER TITEL",song.title||"—"],["INTERPRET",song.artist||"—"],
+   ["VOTES SCORE",votes.score??"—"],["UPVOTES",votes.upvotes??"—"],["DOWNVOTES",votes.downvotes??"—"]
+  ]);
+  const songs=history.history||[];
+  $("radioRegHistory").innerHTML=songs.map(t=>'<div class="item"><strong>'+esc(t.title||"Unbekannter Titel")+' — '+esc(t.artist||"Unbekannter Interpret")+'</strong><small>'+esc(t.playedAt||"")+'</small></div>').join("")||'<div class="empty">RadioReg hat noch keine Songhistorie geliefert.</div>';
+  $("radioRegVotes").innerHTML='<div class="statline"><span>Positive Votes</span><b>'+esc(votes.upvotes??"—")+'</b></div><div class="statline"><span>Negative Votes</span><b>'+esc(votes.downvotes??"—")+'</b></div><div class="statline"><span>Score</span><b>'+esc(votes.score??"—")+'</b></div>';
+  if(status)status.textContent="RADIOREG API · "+(stream.organization?.name||stream.name)+" · "+(stream.tags||[]).join(" / ");
+ }catch(error){if(status)status.textContent="RADIOREG NICHT VERFÜGBAR · "+error.message;$("radioRegMetrics").innerHTML=analyticsMetric("STATUS","Kein aktiver API-Eintrag");$("radioRegHistory").innerHTML='<div class="empty">Kein Stream oder keine Songhistorie gefunden.</div>';$("radioRegVotes").innerHTML='<div class="empty">Keine Vote-Daten verfügbar.</div>';}
+}
+async function loadRadioAnalytics(){
+ renderRadioStats();
+ $("analyticsUpdated").textContent="ANALYTICS · QUELLEN WERDEN AKTUALISIERT …";
+ await Promise.all([loadLautAdminAnalytics(),loadLautPublicAnalytics(),loadRadioRegAnalytics()]);
+ $("analyticsUpdated").textContent="LETZTE AKTUALISIERUNG · "+new Date().toLocaleString("de-DE");
+}
+$("analyticsRefresh")?.addEventListener("click",loadRadioAnalytics);
 
 render();
 refreshStation();

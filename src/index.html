@@ -60,6 +60,7 @@
     <button class="nav" data-page="music">♫ <span>Musikbibliothek</span></button>
     <button class="nav" data-page="audioeditor">✧ <span>Audio Production</span></button>
     <button class="nav" data-page="livedesk">▣ <span>Live-Regie</span></button>
+    <button class="nav" data-page="automation">◉ <span>Auto-DJ Automation</span></button>
     <button class="nav" data-page="adplanner">▤ <span>Werbeplanung</span></button>
     <button class="nav" data-page="teamdesk">♙ <span>Team & Rollen</span></button>
     <button class="nav" data-page="radiostats">▥ <span>Radio-Statistik</span></button>
@@ -236,13 +237,13 @@
           <label>TITEL (OPTIONAL)<input id="jingleTitle" placeholder="z. B. Reckless Intro 2026"></label>
           <label>JINGLE-TEXT / SPRUCH *<textarea id="jingleText" rows="4" required placeholder="Reckless Records – dein Roleplay Radio, immer für dich da"></textarea></label>
           <p class="muted tiny">Das ist der Text, der gesprochen oder gesungen werden soll.</p>
-          <label>STIL<input id="jingleStyle" list="jingleStyles" value="Energetic Pop"><datalist id="jingleStyles"><option>Energetic Pop</option><option>Urban Radio</option><option>Cinematic</option><option>Electronic Dance</option><option>Rock</option><option>Hip-Hop</option><option>Christmas Pop</option></datalist></label>
-          <label>STRUKTUR</label><div class="jingle-options" id="jingleStructure"><button type="button" class="active">JINGLE HOOK</button><button type="button">SWEEPER</button><button type="button">STINGER</button><button type="button">SHOTGUN</button><button type="button">WERBE-SPOT</button><button type="button">EIGENE</button></div>
-          <label>STIMME</label><div class="jingle-options" id="jingleVoice"><button type="button" class="active">WEIBLICH</button><button type="button">MÄNNLICH</button><button type="button">DUO</button><button type="button">CHOR</button><button type="button">GESPROCHEN</button></div>
-          <label>LÄNGE</label><div class="jingle-options" id="jingleLength"><button type="button">3S</button><button type="button">5S</button><button type="button" class="active">10S</button><button type="button">15S</button><button type="button">20S</button><button type="button">30S</button><button type="button">45S</button><button type="button">60S</button></div>
-          <label class="jingle-toggle"><input id="jingleVocal" type="checkbox" checked> MIT GESANG / SPRACHE</label>
+          <label>JINGLE-STIL / PRODUKTIONS-TAG<input id="jingleStyle" list="jingleStyles" value="Energetic Pop"><datalist id="jingleStyles"><option>Energetic Pop</option><option>Urban Radio</option><option>Cinematic</option><option>Electronic Dance</option><option>Rock</option><option>Hip-Hop</option><option>Christmas Pop</option></datalist></label>
+          <p class="muted tiny">Jingle-Stil und Struktur werden als Produktionsmetadaten gespeichert. Hörbar beeinflusst wird die Stimme über die Voice-ID und den Stimmcharakter.</p><label>FORMAT / STRUKTUR (METADATEN)</label><div class="jingle-options" id="jingleStructure"><button type="button" class="active">JINGLE HOOK</button><button type="button">SWEEPER</button><button type="button">STINGER</button><button type="button">SHOTGUN</button><button type="button">WERBE-SPOT</button><button type="button">EIGENE</button></div>
+          <label>STIMMCHARAKTER / SPRECHWEISE</label><div class="jingle-options" id="jingleVoice"><button type="button" class="active">RADIO-ANSAGE</button><button type="button">WARM</button><button type="button">ENERGISCH</button><button type="button">EMOTIONAL</button><button type="button">RUHIG</button></div>
+          <label>ZIEL-LÄNGE (RICHTWERT – TEXTLÄNGE BESTIMMT DIE TATSÄCHLICHE DAUER)</label><div class="jingle-options" id="jingleLength"><button type="button">3S</button><button type="button">5S</button><button type="button" class="active">10S</button><button type="button">15S</button><button type="button">20S</button><button type="button">30S</button><button type="button">45S</button><button type="button">60S</button></div>
+          <div class="notice">Diese Integration erzeugt zunächst gesprochene KI-Radiostimmen (Text-to-Speech) als MP3. Sie komponiert noch keine Musik, keinen Chor und keine Hintergrundmusik. Dafür nutzen wir anschließend den Audio Production Editor.</div>
           <button class="glowbtn full" type="submit">✧ BRIEFING SPEICHERN</button>
-          <label>ELEVENLABS VOICE-ID<input id="jingleVoiceId" placeholder="Voice-ID aus deinem ElevenLabs-Konto"></label><p class="muted tiny">API-Schlüssel bleiben ausschließlich auf Supabase. Erste Integration: private Sprach-Jingles als MP3.</p><button class="glowbtn full" type="button" id="jingleGenerateButton">✧ KI-STIMME GENERIEREN</button><div class="statusline" id="jingleBriefStatus">AUDIO-GENERIERUNG: DIENST NOCH NICHT VERBUNDEN · BRIEFINGS KÖNNEN GESPEICHERT WERDEN</div>
+          <label>ELEVENLABS VOICE-ID<input id="jingleVoiceId" required placeholder="Voice-ID aus deinem ElevenLabs-Konto"></label><p class="muted tiny">Dein ElevenLabs API-Key liegt ausschließlich als Supabase Server-Secret. Die ausgewählte Voice-ID bestimmt die konkrete Sprecherstimme; der Stimmcharakter steuert die Sprechweise.</p><button class="glowbtn full" type="button" id="jingleGenerateButton">✧ PRIVATE KI-SPRACHVERSION GENERIEREN</button><div class="statusline" id="jingleBriefStatus">BEREIT · SUPABASE EDGE FUNCTION / ELEVENLABS · SERVER-KEY ERFORDERLICH</div>
           <div class="panel-title">PRIVATE AUDIO-DATEIEN IMPORTIEREN</div>
           <label>MP3 / WAV / M4A<input id="jingleUploadFiles" type="file" accept="audio/mpeg,audio/mp3,audio/wav,audio/mp4,audio/x-m4a,audio/*" multiple></label>
           <p class="muted tiny">Dateien werden nur in den privaten Bucket „studio-media“ hochgeladen. Keine Veröffentlichung, kein öffentlicher Link.</p>
@@ -280,7 +281,7 @@
     <section class="page" id="music">
       <div class="eyebrow">AUDIO LIBRARY / ROTATION ENGINE</div><h1>MUSIC <span>CONTROL</span></h1><p class="sub">Zentrale Musikbibliothek, sichere lokale Audioablage, Playlists, Rotationsregeln und umsortierbare Wiedergabe-Warteschlange.</p>
       <div class="studio-grid">
-        <div class="panel"><div class="panel-title">TRACK HINZUFÜGEN</div><form id="musicForm"><label>TITEL<input id="musicTitle" required placeholder="Songtitel"></label><div class="two"><label>ARTIST<input id="musicArtist" required placeholder="Interpret"></label><label>GENRE<input id="musicGenre" list="musicGenres" placeholder="Genre"><datalist id="musicGenres"><option>Pop</option><option>Rock</option><option>Electronic</option><option>Hip-Hop</option><option>Indie</option><option>Dance</option><option>Alternative</option></datalist></label></div><div class="two"><label>PLAYLIST<input id="musicPlaylist" placeholder="z. B. Main Rotation"></label><label>ROTATION<select id="musicRotation"><option value="A">A-Rotation</option><option value="B">B-Rotation</option><option value="C">C-Rotation</option><option value="power">Power</option><option value="recurrent">Recurrent</option><option value="library">Library</option></select></label></div><label>AUDIODATEI<input id="musicFile" type="file" accept="audio/*" required></label><button class="glowbtn full">TRACK IN BIBLIOTHEK ÜBERNEHMEN</button></form><p class="muted tiny">Angemeldete Teammitglieder können Tracks in die private Supabase-Audiobibliothek hochladen. Offline-Dateien werden platzsparend in IndexedDB gespeichert statt im LocalStorage. Mit Anmeldung werden neue Tracks direkt in die private Cloud hochgeladen.</p></div>
+        <div class="panel"><div class="panel-title">TRACK HINZUFÜGEN</div><form id="musicForm"><label>TITEL (OPTIONAL BEI MEHRFACHAUSWAHL)<input id="musicTitle" placeholder="Einzeltitel – sonst Dateiname verwenden"></label><div class="two"><label>ARTIST / INTERPRET (OPTIONAL)<input id="musicArtist" placeholder="Bei Sammelimport leer lassen"></label><label>GENRE<input id="musicGenre" list="musicGenres" placeholder="Genre"><datalist id="musicGenres"><option>Pop</option><option>Rock</option><option>Electronic</option><option>Hip-Hop</option><option>Indie</option><option>Dance</option><option>Alternative</option></datalist></label></div><div class="two"><label>PLAYLIST<input id="musicPlaylist" placeholder="z. B. Main Rotation"></label><label>ROTATION<select id="musicRotation"><option value="A">A-Rotation</option><option value="B">B-Rotation</option><option value="C">C-Rotation</option><option value="power">Power</option><option value="recurrent">Recurrent</option><option value="library">Library</option></select></label></div><label>MEHRERE AUDIODATEIEN AUSWÄHLEN<input id="musicFile" type="file" accept="audio/*" multiple></label><label>ODER EINEN GANZEN MUSIKORDNER AUSWÄHLEN<input id="musicFolder" type="file" accept="audio/*" multiple webkitdirectory directory></label><p class="muted tiny">Du kannst mehrere einzelne Dateien oder einen ganzen Ordner auswählen. Dateinamen werden als Titel vorbelegt; Interpret kannst du nach dem Import ergänzen.</p><div class="statusline" id="musicImportProgress">BEREIT · EINZELDATEIEN, MEHRFACHAUSWAHL ODER ORDNER</div><button class="glowbtn full" type="submit">AUSGEWÄHLTE TRACKS IMPORTIEREN</button></form><p class="muted tiny">Angemeldete Teammitglieder können Tracks in die private Supabase-Audiobibliothek hochladen. Offline-Dateien werden platzsparend in IndexedDB gespeichert statt im LocalStorage. Mit Anmeldung werden neue Tracks direkt in die private Cloud hochgeladen.</p></div>
         <div class="panel"><div class="panel-title">PLAYLIST & ROTATION</div><label>TRACK SUCHEN<input id="musicSearch" type="search" placeholder="Titel, Interpret, Genre …"></label><div class="two"><label>PLAYLIST FILTER<select id="musicFilter"><option value="">Alle Playlists</option></select></label><label>ROTATION FILTER<select id="rotationFilter"><option value="">Alle Rotationen</option><option>A</option><option>B</option><option>C</option><option>power</option><option>recurrent</option><option>library</option></select></label></div><div id="musicList" class="itemlist"></div><div id="musicCloudStatus" class="statusline">CLOUD STATUS · NICHT VERBUNDEN</div><button class="mini" id="musicCloudRefresh" type="button">CLOUD-BIBLIOTHEK SYNCHRONISIEREN ↻</button></div>
       </div>
       <div class="panel"><div class="panel-title">PLAYOUT QUEUE / AUTOMATISCHE WIEDERGABE</div><div class="row"><button class="glowbtn" id="musicPlay">▶ PLAY</button><button class="ghost" id="musicPause">Ⅱ PAUSE</button><button class="ghost" id="musicNext">NEXT TRACK ↦</button><button class="ghost" id="musicShuffle">SHUFFLE QUEUE</button></div><div id="musicNowPlaying" class="statusline">BEREIT · NO TRACK LOADED</div><div id="musicQueue" class="itemlist"></div><audio id="studioAudio" controls preload="metadata"></audio></div>
@@ -323,6 +324,55 @@
       <div class="panel"><div class="panel-title">SHOW NOTES / CUE POINTS</div><form id="cueForm"><label>NOTIZ ODER CUE<input id="cueText" required placeholder="z. B. Intro nach 00:32, Gast begrüßen"></label><div class="two"><label>ZEITMARKE<input id="cueTime" placeholder="00:32"></label><label>KATEGORIE<select id="cueType"><option>Moderation</option><option>Cue</option><option>Interview</option><option>Technik</option></select></label></div><button class="mini">NOTIZ SPEICHERN</button></form><div id="cueList" class="itemlist"></div></div></div>
       <div class="panel"><div class="panel-title">JINGLE HOTKEYS / PRIVATE AUDIO</div><p class="muted tiny">Lege lokale Audiodateien auf Tasten 1–9. Dateien werden nicht veröffentlicht.</p><form id="hotkeyForm"><div class="two"><label>HOTKEY<select id="hotkeyKey"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option></select></label><label>JINGLE-DATEI<input type="file" id="hotkeyFile" accept="audio/*" required></label></div><label>BEZEICHNUNG<input id="hotkeyLabel" placeholder="Station ID / Sweeper"></label><button class="mini">HOTKEY ZUWEISEN</button></form><div id="hotkeyList" class="itemlist"></div></div>
     </section>
+    <section class="page" id="automation">
+      <div class="eyebrow">BROADCAST OPERATIONS / LOCAL PLAYOUT AUTOMATION</div>
+      <h1>AUTO-DJ <span>AUTOMATION</span></h1>
+      <p class="sub">Steuere die lokale Musikrotation, die Warteschlange und die Verbindung zum Show Planner. Das ist die interne Studio-Wiedergabe – kein direkter Live-Encoder zu laut.fm.</p>
+      <div class="panel automation-master">
+        <div class="automation-master-copy">
+          <div class="panel-title">AUTOMATION MASTER</div>
+          <div class="automation-state-row"><span class="automation-signal" id="autoDjSignal"></span><strong id="autoDjStateLabel">AUTO-DJ AUS</strong></div>
+          <p id="autoDjStateHint" class="muted tiny">Die Rotation ist angehalten. Die manuelle Musikwarteschlange kann weiterhin einzeln abgespielt werden.</p>
+        </div>
+        <div class="automation-actions">
+          <button class="glowbtn" id="autoDjStart" type="button">▶ AUTO-DJ STARTEN</button>
+          <button class="ghost" id="autoDjStop" type="button" disabled>■ AUTO-DJ STOPPEN</button>
+        </div>
+      </div>
+      <div class="studio-grid automation-grid">
+        <div class="panel">
+          <div class="panel-title">SENDEPLAN-KOPPLUNG</div>
+          <label class="automation-checkbox"><input type="checkbox" id="autoDjScheduleGuard"> Show Planner steuert Auto-DJ</label>
+          <p class="muted tiny">Wenn aktiviert, startet die automatische Rotation nur in aktiven Programmblöcken vom Typ „Song“. Ein laufender Titel darf zu Ende spielen; danach wartet die Regie auf den nächsten passenden Block.</p>
+          <div class="automation-current-show">
+            <small>AKTIVER PROGRAMMBLOCK</small>
+            <strong id="autoDjCurrentShow">Kein aktiver Block</strong>
+            <span id="autoDjCurrentShowMeta">Show Planner noch nicht gekoppelt</span>
+          </div>
+          <div class="statusline" id="autoDjScheduleStatus">PLAN-GUARD AUS · Auto-DJ läuft unabhängig vom Show Planner.</div>
+        </div>
+        <div class="panel">
+          <div class="panel-title">ROTATIONSREGELN</div>
+          <p class="muted tiny">Gewichtete Auswahl aus Power, A-, B-, C- und Recurrent-Rotation. Tracks mit Rotation „Library“ werden nicht automatisch abgespielt.</p>
+          <div class="rotation-weight-list">
+            <div><span>POWER</span><b>5× Gewicht</b></div>
+            <div><span>A-ROTATION</span><b>4× Gewicht</b></div>
+            <div><span>B-ROTATION</span><b>3× Gewicht</b></div>
+            <div><span>C-ROTATION</span><b>2× Gewicht</b></div>
+            <div><span>RECURRENT</span><b>1× Gewicht</b></div>
+            <div><span>LIBRARY</span><b>Manuell</b></div>
+          </div>
+          <label class="automation-repeat-control">WIEDERHOLUNGSABSTAND <output id="autoDjAvoidRepeatsLabel">5 Titel</output><input id="autoDjAvoidRepeats" type="range" min="0" max="20" step="1" value="5"></label>
+          <p class="muted tiny">Vermeidet die zuletzt gespielten Titel, soweit genügend andere freigegebene Tracks vorhanden sind.</p>
+        </div>
+      </div>
+      <div class="panel automation-queue-panel">
+        <div class="panel-title">PLAYOUT / WARTESCHLANGE</div>
+        <div class="automation-now-playing"><div><small>AKTUELLE WIEDERGABE</small><strong id="autoDjNowPlaying">Kein Titel wird wiedergegeben</strong></div><div><small>QUEUE</small><strong id="autoDjQueueCount">0 Titel</strong></div></div>
+        <div class="row"><button class="ghost" type="button" data-go="music">MUSIKBIBLIOTHEK ÖFFNEN ↗</button><button class="ghost" type="button" data-go="shows">SHOW PLANNER ÖFFNEN ↗</button></div>
+      </div>
+      <div class="notice automation-boundary"><b>WICHTIGE BETRIEBSGRENZE:</b> Diese Automationsstufe spielt Audiodateien im geöffneten Reckless Records Studio ab. Sie sendet den Mix noch nicht in den laut.fm-Livestream und läuft nicht als Windows-Dienst, wenn die App geschlossen wird. Für eine echte Live-Ausspielung ist ein bestätigter laut.fm-Encoder-/Ingest-Workflow mit den passenden Zugangsdaten erforderlich.</div>
+    </section>
     <section class="page" id="adplanner">
       <div class="eyebrow">COMMERCIAL INVENTORY / CAMPAIGNS</div><h1>AD <span>PLANNER</span></h1><p class="sub">Werbekunden, Kampagnen, Ausspielzeitfenster und Spot-Checklisten.</p>
       <div class="studio-grid"><form id="adForm" class="panel"><div class="panel-title">KAMPAGNE ANLEGEN</div><label>KAMPAGNENNAME<input id="adName" required></label><div class="two"><label>KUNDE<input id="adClient" required></label><label>SPOTLÄNGE (SEK.)<input id="adLength" type="number" min="5" max="300" value="30"></label></div><div class="two"><label>START<input id="adStart" type="date" required></label><label>ENDE<input id="adEnd" type="date" required></label></div><div class="two"><label>ZEITFENSTER<select id="adWindow"><option>Alle Zeiten</option><option>06–10 Uhr</option><option>10–14 Uhr</option><option>14–18 Uhr</option><option>18–22 Uhr</option><option>22–06 Uhr</option></select></label><label>SPOTS / TAG<input id="adFrequency" type="number" min="1" max="100" value="3"></label></div><label>STATUS<select id="adStatus"><option>Entwurf</option><option>Freigegeben</option><option>Aktiv</option><option>Pausiert</option><option>Abgeschlossen</option></select></label><button class="glowbtn full">KAMPAGNE SPEICHERN</button></form><div class="panel"><div class="panel-title">KAMPAGNENÜBERSICHT</div><div id="adList" class="itemlist"></div></div></div>
@@ -330,12 +380,22 @@
     <section class="page" id="teamdesk">
       <div class="eyebrow">PEOPLE / ACCESS CONTROL</div><h1>TEAM <span>DESK</span></h1><p class="sub">Teamübersicht und Rollenzuordnung. Tatsächliche Zugriffsrechte werden serverseitig durch Supabase-RLS bestimmt.</p>
       <div class="panel"><div class="panel-title">MEIN KONTO</div><div id="teamMe" class="statusline">Lade Profil …</div></div>
-      <div class="panel"><div class="panel-title">TEAMMITGLIEDER</div><button class="mini" id="teamRefresh">TEAM AKTUALISIEREN ↻</button><div id="teamList" class="itemlist"></div><p class="muted tiny">Neue Benutzer müssen zuerst in Supabase Authentication angelegt werden. Eine Rolle kann nur Owner/Admin mit passender RLS-Berechtigung ändern. Kein Passwort wird hier angezeigt.</p></div>
+      <div class="panel"><div class="panel-title">NEUES TEAMMITGLIED EINLADEN</div><form id="teamInviteForm" class="team-invite-grid"><label>ANZEIGENAME<input id="teamInviteName" required maxlength="80" placeholder="DJ Alex"></label><label>E-MAIL-ADRESSE<input id="teamInviteEmail" type="email" required placeholder="alex@example.com"></label><label>ROLLE<select id="teamInviteRole"><option value="dj">DJ</option><option value="editor">Redaktion / Editor</option><option value="viewer">Nur lesen</option></select></label><button class="glowbtn" type="submit" id="teamInviteSubmit">EINLADUNG SENDEN</button></form><div class="statusline" id="teamInviteStatus">EINLADUNGEN NUR DURCH OWNER / ADMIN</div><p class="muted tiny">Das neue Mitglied erhält eine Supabase-Einladung per E-Mail und setzt sein eigenes Passwort. Owner- und Adminrechte können hier aus Sicherheitsgründen nicht vergeben werden.</p></div><div class="panel"><div class="panel-title">TEAMMITGLIEDER</div><button class="mini" id="teamRefresh">TEAM AKTUALISIEREN ↻</button><div id="teamList" class="itemlist"></div><p class="muted tiny">Rollen und Zugriffe werden serverseitig durch Supabase-RLS geprüft. Kein Passwort wird im Studio angezeigt.</p></div>
     </section>
     <section class="page" id="radiostats">
       <div class="eyebrow">BROADCAST INTELLIGENCE / LOCAL ANALYTICS</div><h1>RADIO <span>ANALYTICS</span></h1><p class="sub">Lokale Auswertung von Wiedergaben, Programmzeiten, Rotation und Kampagnen.</p>
-      <div class="admin-stats" id="radioKpis"></div><div class="studio-grid"><div class="panel"><div class="panel-title">PLAY HISTORY</div><div id="radioHistory" class="itemlist"></div></div><div class="panel"><div class="panel-title">PROGRAMMÜBERSICHT</div><div id="radioShowStats" class="itemlist"></div></div></div>
-      <p class="muted tiny">Diese Werte basieren auf den in dieser App protokollierten Aktionen. Sie sind keine laut.fm-Hörerreichweiten oder extern bestätigten Stream-Statistiken.</p>
+      <div class="row analytics-toolbar"><div class="statusline" id="analyticsUpdated">ANALYTICS · NOCH NICHT AKTUALISIERT</div><button class="glowbtn" type="button" id="analyticsRefresh">ALLE QUELLEN AKTUALISIEREN ↻</button></div>
+      <div class="admin-stats" id="radioKpis"></div>
+      <div class="analytics-source-grid">
+        <div class="panel"><div class="panel-title">LAUT.FM RADIOADMIN · ECHTE HÖRERSTATISTIK</div><div class="analytics-source-status" id="lautAdminAnalyticsStatus">RADIOADMIN-TOKEN PRÜFEN …</div><div class="analytics-metrics" id="lautAdminMetrics"></div><div class="analytics-subtitle">HÖRERVERLAUF / SWITCH-ONS / HÖRSTUNDEN</div><div id="lautAdminHistory" class="itemlist"></div><div class="analytics-subtitle">HÖRSTUNDEN / TLH-VERLAUF</div><div id="lautAdminTLH" class="itemlist"></div><div class="analytics-subtitle">TRACK-STATISTIK HEUTE</div><div id="lautTrackAnalytics" class="itemlist"></div><p class="muted tiny">Diese Werte kommen aus der authentifizierten Radioadmin-API. Historische Daten hängen von der laut.fm-Verfügbarkeit ab.</p></div>
+        <div class="panel"><div class="panel-title">LAUT.FM · ÖFFENTLICHE LIVE-DATEN</div><div class="analytics-source-status" id="lautPublicAnalyticsStatus">WIRD GELADEN …</div><div class="analytics-metrics" id="lautPublicMetrics"></div><div class="analytics-subtitle">LETZTE TITEL</div><div id="lautPublicHistory" class="itemlist"></div></div>
+      </div>
+      <div class="analytics-source-grid">
+        <div class="panel"><div class="panel-title">RADIOREG · STREAM-PROFIL</div><div class="analytics-source-status" id="radioRegStatus">SUCHE RECKLESSRECORDS …</div><div class="analytics-metrics" id="radioRegMetrics"></div><div class="analytics-subtitle">SONG-HISTORIE</div><div id="radioRegHistory" class="itemlist"></div><div class="analytics-subtitle">COMMUNITY-VOTES</div><div id="radioRegVotes" class="itemlist"></div></div>
+        <div class="panel"><div class="panel-title">RECKLESS RECORDS · EXTERNE PLATTFORMEN</div><p class="muted tiny">Öffentliche Einträge und Verlinkungen. Plattformen ohne offizielle Daten-API werden nicht als Live-Statistik ausgegeben.</p><div id="recklessExternalSources" class="external-source-list"></div></div>
+      </div>
+      <div class="studio-grid"><div class="panel"><div class="panel-title">STUDIO PLAY HISTORY</div><div id="radioHistory" class="itemlist"></div></div><div class="panel"><div class="panel-title">SHOW PLANNER / PROGRAMMÜBERSICHT</div><div id="radioShowStats" class="itemlist"></div></div></div>
+      <p class="muted tiny">Studio-Wiedergaben, laut.fm-Reichweite und Drittanbieter-Daten bleiben getrennt. Es werden keine externen Hörerzahlen geschätzt oder als gemessene Werte dargestellt.</p>
     </section>
     <section class="page" id="finance">
       <div class="finance-head"><div><div class="eyebrow">FINANCES / INCOME & EXPENSES</div><h1>FINANCES</h1><p class="sub">Private Finanzverwaltung für Reckless Records · nur Owner und Admins</p></div><div class="finance-actions"><button class="mini" id="financeAssignInvoice"># RECHNUNGSNR. ZUWEISEN</button><button class="mini" id="financeTemplate">⚙ VORLAGEN</button><button class="glowbtn" id="financeNewEntry">＋ NEUER EINTRAG</button></div></div>
