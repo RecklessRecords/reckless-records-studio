@@ -673,7 +673,8 @@ function renderMusic(){
  $("musicList").querySelectorAll("[data-music-delete]").forEach(b=>b.onclick=async()=>{const n=Number(b.dataset.musicDelete),t=rrTracks[n];if(!confirm("Track aus der Bibliothek entfernen?"))return;try{if(t.cloudId){const r=await fetch(SUPABASE_URL+"/rest/v1/music_tracks?id=eq."+encodeURIComponent(t.cloudId),{method:"DELETE",headers:rrAuthHeaders()});if(!r.ok)throw new Error("Cloud-Löschung nicht erlaubt");}rrTracks.splice(n,1);rrWrite("rr_music",rrTracks);rrQueue=rrQueue.filter(x=>x!==n).map(x=>x>n?x-1:x);rrWrite("rr_music_queue",rrQueue);renderMusic();}catch(e){alert(e.message);}});
 }
 const rrFadeControl=$("musicFadeSeconds");if(rrFadeControl){rrFadeControl.value=String(rrTransitionSeconds);$("musicFadeLabel").textContent=rrTransitionSeconds+" Sek.";}rrFadeControl?.addEventListener("input",e=>{rrTransitionSeconds=Number(e.target.value);rrWrite("rr_transition_seconds",rrTransitionSeconds);$("musicFadeLabel").textContent=rrTransitionSeconds+" Sek.";});
-function rrApplyFadeIn(){if(!rrActiveAudio)return;clearInterval(rrFadeTimer);const target=1,seconds=rrTransitionSeconds;if(seconds<=0){rrActiveAudio.volume=target;return;}rrActiveAudio.volume=0;const started=performance.now();rrFadeTimer=setInterval(()=>{const p=Math.min(1,(performance.now()-started)/(seconds*1000));rrActiveAudio.volume=p*target;if(p>=1)clearInterval(rrFadeTimer);},50);}\nasync function rrFadeOutAndPause(){if(!rrActiveAudio||rrActiveAudio.paused)return;clearInterval(rrFadeTimer);const seconds=rrTransitionSeconds;if(seconds<=0){rrActiveAudio.pause();rrActiveAudio.volume=1;return;}const initial=rrActiveAudio.volume,started=performance.now();await new Promise(resolve=>{rrFadeTimer=setInterval(()=>{const p=Math.min(1,(performance.now()-started)/(seconds*1000));rrActiveAudio.volume=initial*(1-p);if(p>=1){clearInterval(rrFadeTimer);rrActiveAudio.pause();rrActiveAudio.volume=1;resolve();}},50);});}\nasync function playTrack(index, autoStart=false){
+function rrApplyFadeIn(){if(!rrActiveAudio)return;clearInterval(rrFadeTimer);const target=1,seconds=rrTransitionSeconds;if(seconds<=0){rrActiveAudio.volume=target;return;}rrActiveAudio.volume=0;const started=performance.now();rrFadeTimer=setInterval(()=>{const p=Math.min(1,(performance.now()-started)/(seconds*1000));rrActiveAudio.volume=p*target;if(p>=1)clearInterval(rrFadeTimer);},50);}
+async function rrFadeOutAndPause(){if(!rrActiveAudio||rrActiveAudio.paused)return;clearInterval(rrFadeTimer);const seconds=rrTransitionSeconds;if(seconds<=0){rrActiveAudio.pause();rrActiveAudio.volume=1;return;}const initial=rrActiveAudio.volume,started=performance.now();await new Promise(resolve=>{rrFadeTimer=setInterval(()=>{const p=Math.min(1,(performance.now()-started)/(seconds*1000));rrActiveAudio.volume=initial*(1-p);if(p>=1){clearInterval(rrFadeTimer);rrActiveAudio.pause();rrActiveAudio.volume=1;resolve();}},50);});}\nasync function playTrack(index, autoStart=false){
  const t=rrTracks[index];if(!t){if(autoStart)rrAutoDjPending=false;return;}
  if(autoStart)rrAutoDjPending=true;
  try{
@@ -896,15 +897,6 @@ $("musicCloudRefresh")?.addEventListener("click",loadCloudTracks);
 // ---- Broadcast log / Sendeprotokoll ----
 let rrBroadcastLog=rrRead("rr_broadcast_log",[]);
 let rrCurrentPlayout=null;
-rrActiveAudio?.addEventListener("ended",()=>{
- if(!rrCurrentPlayout)return;
- rrLogBroadcastEvent("TRACK_FINISHED",{title:rrCurrentPlayout.title,artist:rrCurrentPlayout.artist,duration_seconds:Number.isFinite(rrActiveAudio.duration)?Math.round(rrActiveAudio.duration):null,played_seconds:Math.round(rrActiveAudio.currentTime||0)});
- rrCurrentPlayout=null;
-});
-rrActiveAudio?.addEventListener("error",()=>{
- if(!rrCurrentPlayout)return;
- rrLogBroadcastEvent("TRACK_ERROR",{title:rrCurrentPlayout.title,artist:rrCurrentPlayout.artist,message:"Audio-Wiedergabefehler",played_seconds:Math.round(rrActiveAudio.currentTime||0)});
-});
 function rrLogBroadcastEvent(type,details={}){
  const row={id:crypto.randomUUID(),at:new Date().toISOString(),type,...details};
  rrBroadcastLog.unshift(row);rrBroadcastLog=rrBroadcastLog.slice(0,2000);rrWrite("rr_broadcast_log",rrBroadcastLog);
