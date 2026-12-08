@@ -594,6 +594,9 @@ const rrAudio=$("studioAudio");
 const rrDeckB=$("studioAudioB");let rrActiveAudio=rrAudio,rrPreparedDeck=null,rrPreparedTrack=null,rrCrossfadeTimer=null;let rrTransitionSeconds=Math.max(0,Math.min(10,Number(rrRead("rr_transition_seconds",2))));let rrFadeTimer=null;let rrAudioUrls=new Map(),rrQueueIndex=0,rrCountdownTimer=null,rrCountdownEnd=0,rrLastTrackIds=[];
 let rrAutoDjEnabled=false,rrAutoDjScheduleGuard=rrRead("rr_auto_dj_schedule_guard",false)===true,rrAutoDjAvoidRepeats=Math.max(0,Math.min(20,Number(rrRead("rr_auto_dj_avoid_repeats",5))||0));
 let rrAutoDjManualPause=false,rrAutoDjPending=false,rrAutoDjLastBlockKey="",rrAutoDjRetryAt=0;
+const rrAutoDjFailedUntil=new Map();
+function rrAutoDjTrackKey(track,index){return String(track?.cloudId||track?.localBlobKey||index);}
+function rrAutoDjMarkFailed(track,index,message){const key=rrAutoDjTrackKey(track,index);rrAutoDjFailedUntil.set(key,Date.now()+60000);rrLogBroadcastEvent("TRACK_ERROR",{title:track?.title||"Unbekannter Titel",artist:track?.artist||"",message:String(message||"Audio nicht verfügbar"),cooldown_seconds:60});}
 
 const RR_AUDIO_DB="reckless-audio-v1";
 function rrOpenAudioDb(){return new Promise((resolve,reject)=>{const req=indexedDB.open(RR_AUDIO_DB,1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains("blobs"))req.result.createObjectStore("blobs");};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
@@ -690,7 +693,7 @@ async function rrFadeOutAndPause(){if(!rrActiveAudio||rrActiveAudio.paused)retur
   renderAutomationDesk();
  }catch(e){
   rrAutoDjPending=false;
-  if(autoStart)rrAutoDjRetryAt=Date.now()+5000;
+  if(autoStart){rrAutoDjMarkFailed(t,index,e.message);rrAutoDjRetryAt=Date.now()+1000;}
   $("musicNowPlaying").textContent="PLAYOUT FEHLER · "+e.message;rrLogBroadcastEvent("PLAYOUT_ERROR",{message:e.message,title:t.title,artist:t.artist});
   renderAutomationDesk();
  }
@@ -859,10 +862,16 @@ function rrPlayNext(){
  }
  const avoid=rrAutoDjAvoidRepeats;
  const recent=avoid?new Set(rrLastTrackIds.slice(-avoid)) : new Set();
- let eligible=rrTracks.map((t,i)=>({...t,index:i,key:t.cloudId||t.localBlobKey||i}))
-  .filter(t=>!recent.has(t.key));
- if(!eligible.length&&avoid>0){
-  eligible=rrTracks.map((t,i)=>({...t,index:i,key:t.cloudId||t.localBlobKey||i}));
+ const now=Date.now();
+ for(const [key,until] of rrAutoDjFailedUntil){if(until<=now)rrAutoDjFailedUntil.delete(key);}
+ const available=rrTracks.map((t,i)=>({...t,index:i,key:rrAutoDjTrackKey(t,i)})).filter(t=>!rrAutoDjFailedUntil.has(t.key));
+ let eligible=available.filter(t=>!recent.has(t.key));
+ if(!eligible.length&&avoid>0)eligible=available;
+ if(!eligible.length&&rrTracks.length){
+  const retryTimes=[...rrAutoDjFailedUntil.values()].filter(until=>until>now);
+  rrAutoDjRetryAt=retryTimes.length?Math.min(...retryTimes):Date.now()+5000;
+  $("musicNowPlaying").textContent="AUTO-DJ · TRACKS VORÜBERGEHEND NICHT VERFÜGBAR · NÄCHSTER VERSUCH FOLGT";
+  renderAutomationDesk();return;
  }
  if(!eligible.length){
   rrAutoDjRetryAt=Date.now()+5000;
@@ -910,8 +919,13 @@ function rrAttachDeckEvents(deck){
  });
  deck?.addEventListener("error",()=>{
   if(deck!==rrActiveAudio||!deck.src)return;
-  $("musicNowPlaying").textContent="AUDIO-DEKODIERFEHLER · Datei/Format prüfen.";
-  if(rrCurrentPlayout)rrLogBroadcastEvent("TRACK_ERROR",{title:rrCurrentPlayout.title,artist:rrCurrentPlayout.artist,message:"Audio-Wiedergabefehler",played_seconds:Math.round(deck.currentTime||0)});
+  const failed=rrTracks.find(track=>track.title===rrCurrentPlayout?.title&&track.artist===rrCurrentPlayout?.artist)||null;
+  const failedIndex=failed?rrTracks.indexOf(failed):-1;
+  $("musicNowPlaying").textContent="AUDIO-DEKODIERFEHLER · Titel wird übersprungen.";
+  if(failed)rrAutoDjMarkFailed(failed,failedIndex,"Audio-Dekodierfehler");
+  else if(rrCurrentPlayout)rrLogBroadcastEvent("TRACK_ERROR",{title:rrCurrentPlayout.title,artist:rrCurrentPlayout.artist,message:"Audio-Wiedergabefehler",played_seconds:Math.round(rrCurrentPlayout.played_seconds||0)});
+  deck.pause();rrCurrentPlayout=null;
+  if(rrAutoDjEnabled&&!rrAutoDjManualPause){rrAutoDjPending=false;rrAutoDjRetryAt=Date.now();rrPlayNext();}
  });
 }
 rrAttachDeckEvents(rrAudio);rrAttachDeckEvents(rrDeckB);
