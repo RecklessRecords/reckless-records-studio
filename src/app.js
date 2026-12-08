@@ -37,18 +37,18 @@ async function supabaseRequest(path, options={}){
   return data;
 }
 
-async function syncCloudShows(){
+async function syncCloudShows(markLocalChanges=false){
  if(!supabaseSession?.access_token)return;
  try{
-  const local=JSON.parse(localStorage.getItem("rr_shows")||"[]"),now=new Date().toISOString();
-  local.forEach(s=>{if(!s.id)s.id=crypto.randomUUID();if(!s.updatedAt)s.updatedAt=s.saved?new Date(s.saved).toISOString():now;});
-  localStorage.setItem("rr_shows",JSON.stringify(local));
-  const payload=local.map(s=>({id:s.id,title:s.title,show_date:s.date,start_time:s.time,duration_minutes:Number(s.duration||10),host:s.host||null,show_type:s.type||null,notes:s.notes||null,created_by:s.created_by||supabaseSession.user?.id,updated_at:s.updatedAt,is_deleted:!!s.isDeleted}));
-  if(payload.length)await supabaseRequest("/rest/v1/shows?on_conflict=id",{method:"POST",headers:{Authorization:"Bearer "+supabaseSession.access_token,Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(payload)});
-  const remote=await supabaseRequest("/rest/v1/shows?select=id,title,show_date,start_time,duration_minutes,host,show_type,notes,created_by,updated_at,is_deleted&order=show_date.asc",{headers:{Authorization:"Bearer "+supabaseSession.access_token}});
+  let local=JSON.parse(localStorage.getItem("rr_shows")||"[]"),now=new Date().toISOString();
+  local.forEach(s=>{if(!s.id)s.id=crypto.randomUUID();if(markLocalChanges||!s.updatedAt)s.updatedAt=now;});
+  const remote=await supabaseRequest("/rest/v1/shows?select=id,title,show_date,start_time,duration_minutes,host,show_type,notes,created_by,updated_at,is_deleted",{headers:{Authorization:"Bearer "+supabaseSession.access_token}});
   const map=new Map(local.map(s=>[s.id,s]));
-  for(const row of remote){const old=map.get(row.id),stamp=Date.parse(row.updated_at||0),localStamp=Date.parse(old?.updatedAt||0);if(!old||stamp>localStamp){map.set(row.id,{id:row.id,title:row.title,date:row.show_date,time:String(row.start_time).slice(0,5),duration:Number(row.duration_minutes||10),host:row.host||"",type:row.show_type||"Moderation",notes:row.notes||"",created_by:row.created_by,updatedAt:row.updated_at,isDeleted:!!row.is_deleted,saved:Date.parse(row.updated_at||now)});}}
-  shows=[...map.values()].filter(s=>!s.isDeleted);write("rr_shows",shows);render();
+  for(const row of remote){const old=map.get(row.id);if(!old||Date.parse(row.updated_at||0)>Date.parse(old.updatedAt||0)){map.set(row.id,{id:row.id,title:row.title,date:row.show_date,time:String(row.start_time).slice(0,5),duration:Number(row.duration_minutes||10),host:row.host||"",type:row.show_type||"Moderation",notes:row.notes||"",created_by:row.created_by,updatedAt:row.updated_at,isDeleted:!!row.is_deleted,saved:Date.parse(row.updated_at||now)});}}
+  const merged=[...map.values()];
+  const payload=merged.map(s=>({id:s.id,title:s.title,show_date:s.date,start_time:s.time,duration_minutes:Number(s.duration||10),host:s.host||null,show_type:s.type||null,notes:s.notes||null,created_by:s.created_by||supabaseSession.user?.id,updated_at:s.updatedAt||now,is_deleted:!!s.isDeleted}));
+  if(payload.length)await supabaseRequest("/rest/v1/shows?on_conflict=id",{method:"POST",headers:{Authorization:"Bearer "+supabaseSession.access_token,Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(payload)});
+  shows=merged.filter(s=>!s.isDeleted);write("rr_shows",shows);render();
  }catch(e){console.warn("Cloud-Sendeplan nicht synchronisiert:",e.message);}
 }
 async function saveShowsCloud(){
@@ -484,7 +484,7 @@ function render(){
  $("activity").innerHTML=[...articles.map(a=>({name:"Artikel: "+a.title,date:a.saved})),...shows.map(s=>({name:"Show: "+s.title,date:s.saved}))].sort((a,b)=>b.date-a.date).slice(0,8).map(x=>`<div class="item"><strong>${esc(x.name)}</strong><small>${new Date(x.date).toLocaleString("de-DE")}</small></div>`).join("")||'<div class="empty">Noch keine Aktivitäten. Lege deine erste Show oder deinen ersten Artikel an.</div>';
  drawTimeline();
 }
-window.deleteShow=i=>{shows.splice(i,1);write("rr_shows",shows);render()};
+window.deleteShow=i=>{if(shows[i])shows[i].isDeleted=true;shows=shows.filter(s=>!s.isDeleted);write("rr_shows",shows);syncCloudShows(true);render()};
 window.deleteArticle=i=>{articles.splice(i,1);write("rr_articles",articles);render()};
 window.editArticle=i=>{let a=articles[i];$("articleTitle").value=a.title;$("articleCategory").value=a.category;$("articleAuthor").value=a.author;$("articleExcerpt").value=a.excerpt;$("articleBody").value=a.body;articles.splice(i,1);write("rr_articles",articles);render();window.scrollTo(0,0)};
 $("showForm").onsubmit=e=>{e.preventDefault();const block={title:$("showTitle").value,time:$("showTime").value,date:selectedDate,duration:Number($("showDuration").value),host:$("showHost").value,type:$("showType").value,saved:Date.now()};
