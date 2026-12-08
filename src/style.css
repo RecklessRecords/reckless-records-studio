@@ -206,3 +206,18 @@ footer{border-top:1px solid rgba(255,132,55,.22)}
 .automation-now-playing>div{display:grid;gap:6px}
 .automation-boundary{margin-top:16px;line-height:1.7}
 @media(max-width:760px){.automation-master{align-items:stretch;flex-direction:column}.automation-actions{width:100%}.automation-actions button{flex:1}.automation-now-playing{grid-template-columns:1fr 100px}}
+
+/* Team invitations and bulk library import */
+.team-invite-grid{display:grid;grid-template-columns:1fr 1.3fr 1fr auto;gap:12px;align-items:end;margin:12px 0}
+.team-invite-grid button{min-height:42px}
+#teamInviteForm[hidden]{display:none}
+#musicImportProgress{margin:12px 0}
+.laut-slot-name{grid-column:1/-1;display:grid;gap:4px;padding:4px 2px 8px;border-bottom:1px solid #392821}
+.laut-slot-name small{font-size:8px;letter-spacing:1.2px;color:#b78a70}
+.laut-slot-name strong{font:700 14px 'Barlow Condensed',sans-serif;color:#ff994e;letter-spacing:.5px}
+.laut-track-label{display:grid;gap:4px;min-width:160px}
+.laut-track-label b{color:#f2e7df;font-size:12px}
+.laut-track-label small{color:#a99a92;font-size:9px}
+.track-entry{align-items:center}
+@media(max-width:850px){.team-invite-grid{grid-template-columns:1fr 1fr}.team-invite-grid button{grid-column:1/-1}}
+@media(max-width:520px){.team-invite-grid{grid-template-columns:1fr}}
