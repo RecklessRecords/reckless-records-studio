@@ -7,6 +7,7 @@ const STORE_PROJECTS = 'projects';
 const MAX_FILE_BYTES = 150 * 1024 * 1024;
 const MAX_EXPORT_SECONDS = 15 * 60;
 const DEFAULT_ZOOM = 48;
+const MAX_HISTORY_STEPS = 100;
 const TRACK_GUTTER_WIDTH = 220;
 let dbPromise;
 let audioContext = null;
@@ -22,8 +23,57 @@ let pixelsPerSecond = DEFAULT_ZOOM;
 let isPlaying = false;
 let lastMixBlob = null;
 let draggedTrackId = null;
+let undoStack = [];
+let redoStack = [];
 let autosaveTimer = null;
 const AUTOSAVE_DELAY_MS = 1200;
+
+function snapshotTracks() {
+  return tracks.map((track) => ({...track}));
+}
+
+function updateHistoryButtons() {
+  const undo = $('aepUndo');
+  const redo = $('aepRedo');
+  if (undo) undo.disabled = undoStack.length === 0;
+  if (redo) redo.disabled = redoStack.length === 0;
+}
+
+function recordUndoSnapshot(snapshot) {
+  undoStack.push(snapshot);
+  if (undoStack.length > MAX_HISTORY_STEPS) undoStack.shift();
+  redoStack = [];
+  updateHistoryButtons();
+}
+
+function captureHistory() {
+  recordUndoSnapshot(snapshotTracks());
+}
+
+function restoreTrackSnapshot(snapshot, message) {
+  stopPlayback(false);
+  tracks = snapshot.map((track) => ({...track}));
+  playhead = Math.min(playhead, projectDuration());
+  render();
+  scheduleProjectAutosave();
+  status(message);
+}
+
+function undoEdit() {
+  if (!undoStack.length) return;
+  redoStack.push(snapshotTracks());
+  const previous = undoStack.pop();
+  restoreTrackSnapshot(previous, 'RÜCKGÄNGIG · Bearbeitungsschritt wiederhergestellt.');
+  updateHistoryButtons();
+}
+
+function redoEdit() {
+  if (!redoStack.length) return;
+  undoStack.push(snapshotTracks());
+  const next = redoStack.pop();
+  restoreTrackSnapshot(next, 'WIEDERHERGESTELLT · Bearbeitungsschritt erneut angewendet.');
+  updateHistoryButtons();
+}
 
 function status(message, bad = false) {
   const el = $('aepStatus');
@@ -121,7 +171,7 @@ function createTrack(name, blob, buffer, extra = {}) {
   return dbPut(STORE_BLOBS, blob, blobKey).then(() => ({
     id, blobKey, name: name || 'Unbenannter Track', artist: extra.artist || '',
     mime: blob.type || 'audio/mpeg', size: blob.size, duration: buffer.duration,
-    offset: 0, trimStart: 0, trimEnd: buffer.duration, gain: 1,
+    offset: 0, trimStart: 0, trimEnd: buffer.duration, gain: 1, pan: 0,
     fadeIn: 0, fadeOut: 0, muted: false, solo: false, buffer
   }));
 }
@@ -131,6 +181,7 @@ async function importFiles(fileList) {
   if (!files.length) return;
   if (isPlaying) stopPlayback(false);
   let added = 0;
+  const beforeImport = snapshotTracks();
   for (const file of files) {
     try {
       if (!file.type.startsWith('audio/') && !/\.(wav|mp3|ogg|m4a|flac|aac)$/i.test(file.name)) {
@@ -147,7 +198,7 @@ async function importFiles(fileList) {
     }
   }
   render();
-  if (added) { status(added + ' TRACK(S) IMPORTIERT · Projekt wird automatisch lokal gesichert.'); scheduleProjectAutosave(); }
+  if (added) { recordUndoSnapshot(beforeImport); status(added + ' TRACK(S) IMPORTIERT · Projekt wird automatisch lokal gesichert.'); scheduleProjectAutosave(); }
 }
 
 async function loadLibraryOptions() {
@@ -179,12 +230,14 @@ async function importLibraryTrack() {
   if (!bridge?.getBlob) { status('MUSIKBIBLIOTHEK NICHT VERFÜGBAR.', true); return; }
   try {
     if (isPlaying) stopPlayback(false);
+    const beforeImport = snapshotTracks();
     status('LADE TRACK AUS DER PRIVATEN MUSIKBIBLIOTHEK …');
     const blob = await bridge.getBlob(id);
     const buffer = await decodeBlob(blob);
     const option = $('aepLibraryTrack').selectedOptions[0];
     const label = option?.textContent?.split(' — ')[0] || 'Bibliothek-Track';
     tracks.push(await createTrack(label, blob, buffer));
+    recordUndoSnapshot(beforeImport);
     render();
     status('TRACK AUS MUSIKBIBLIOTHEK ÜBERNOMMEN · ' + label);
     scheduleProjectAutosave();
@@ -283,6 +336,7 @@ function render() {
         '<label>IN (SEK.)<input type="number" min="0" max="' + track.duration.toFixed(2) + '" step="0.1" value="' + track.trimStart.toFixed(1) + '" data-field="trimStart" data-id="' + track.id + '"></label>' +
         '<label>OUT (SEK.)<input type="number" min="0" max="' + track.duration.toFixed(2) + '" step="0.1" value="' + track.trimEnd.toFixed(1) + '" data-field="trimEnd" data-id="' + track.id + '"></label>' +
         '<label>GAIN <output>' + Math.round(track.gain * 100) + '%</output><input type="range" min="0" max="2" step="0.01" value="' + track.gain + '" data-field="gain" data-id="' + track.id + '"></label>' +
+        '<label>PAN <output>' + (track.pan < -0.02 ? 'L ' + Math.round(Math.abs(track.pan) * 100) : (track.pan > 0.02 ? 'R ' + Math.round(track.pan * 100) : 'C')) + '</output><input type="range" min="-1" max="1" step="0.01" value="' + track.pan + '" data-field="pan" data-id="' + track.id + '"></label>' +
         '<label>FADE IN (S.)<input type="number" min="0" max="30" step="0.1" value="' + track.fadeIn.toFixed(1) + '" data-field="fadeIn" data-id="' + track.id + '"></label>' +
         '<label>FADE OUT (S.)<input type="number" min="0" max="30" step="0.1" value="' + track.fadeOut.toFixed(1) + '" data-field="fadeOut" data-id="' + track.id + '"></label>' +
       '</div>' +
@@ -307,6 +361,7 @@ function bindTrackEvents() {
       const track = tracks.find((item) => item.id === button.dataset.id);
       if (!track) return;
       if (isPlaying) stopPlayback(false);
+      captureHistory();
       if (button.dataset.action === 'remove') {
         stopPlayback();
         tracks = tracks.filter((item) => item.id !== track.id);
@@ -353,30 +408,52 @@ function bindTrackEvents() {
       if (field === 'trimStart') value = Math.max(0, Math.min(track.trimEnd - 0.05, value));
       if (field === 'trimEnd') value = Math.max(track.trimStart + 0.05, Math.min(track.duration, value));
       if (field === 'gain') value = Math.max(0, Math.min(2, value));
+      if (field === 'pan') value = Math.max(-1, Math.min(1, value));
       if (field === 'fadeIn' || field === 'fadeOut') value = Math.max(0, Math.min(30, value));
+      if (input.type !== 'range') captureHistory();
       track[field] = value;
       scheduleProjectAutosave();
       if (input.type === 'range') {
         const output = input.parentElement.querySelector('output');
-        if (output) output.value = Math.round(value * 100) + '%';
+        if (output) output.value = field === 'pan'
+          ? (value < -0.02 ? 'L ' + Math.round(Math.abs(value) * 100) : (value > 0.02 ? 'R ' + Math.round(value * 100) : 'C'))
+          : Math.round(value * 100) + '%';
       }
       render();
     };
-    input.addEventListener('change', update);
-    if (input.type === 'range') input.addEventListener('input', () => {
-      const track = tracks.find((item) => item.id === input.dataset.id);
-      if (!track) return;
-      if (isPlaying) stopPlayback(false);
-      track.gain = Math.max(0, Math.min(2, Number(input.value)));
-      scheduleProjectAutosave();
-      const output = input.parentElement.querySelector('output');
-      if (output) output.value = Math.round(track.gain * 100) + '%';
-    });
+    if (input.type === 'range') {
+      let historyCaptured = false;
+      const beginRangeEdit = () => {
+        if (!historyCaptured) { captureHistory(); historyCaptured = true; }
+      };
+      input.addEventListener('pointerdown', beginRangeEdit);
+      input.addEventListener('keydown', beginRangeEdit);
+      input.addEventListener('input', () => {
+        beginRangeEdit();
+        const track = tracks.find((item) => item.id === input.dataset.id);
+        if (!track) return;
+        if (isPlaying) stopPlayback(false);
+        const field = input.dataset.field;
+        const value = Number(input.value);
+        track[field] = field === 'pan' ? Math.max(-1, Math.min(1, value)) : Math.max(0, Math.min(2, value));
+        const output = input.parentElement.querySelector('output');
+        if (output) output.value = field === 'pan'
+          ? (track.pan < -0.02 ? 'L ' + Math.round(Math.abs(track.pan) * 100) : (track.pan > 0.02 ? 'R ' + Math.round(track.pan * 100) : 'C'))
+          : Math.round(track.gain * 100) + '%';
+      });
+      input.addEventListener('change', () => {
+        if (historyCaptured) { scheduleProjectAutosave(); render(); }
+        historyCaptured = false;
+      });
+    } else {
+      input.addEventListener('change', update);
+    }
   });
 
   $('aepTrackList').querySelectorAll('.aep-clip').forEach((clip) => {
     let startX = 0;
     let startOffset = 0;
+    let beforeDrag = null;
     let moved = false;
     clip.addEventListener('pointerdown', (event) => {
       if (event.button !== 0) return;
@@ -386,6 +463,7 @@ function bindTrackEvents() {
       if (isPlaying) stopPlayback(false);
       startX = event.clientX;
       startOffset = track.offset;
+      beforeDrag = snapshotTracks();
       moved = false;
       clip.setPointerCapture(event.pointerId);
       const move = (moveEvent) => {
@@ -402,6 +480,7 @@ function bindTrackEvents() {
         clip.removeEventListener('pointerup', up);
         if (moved) {
           $('aepDuration').textContent = formatTime(projectDuration());
+          recordUndoSnapshot(beforeDrag);
           status('CLIP VERSCHOBEN · ' + track.name);
           scheduleProjectAutosave();
         }
@@ -428,6 +507,7 @@ function bindTrackEvents() {
       const to = tracks.findIndex((item) => item.id === targetId);
       if (from >= 0 && to >= 0 && from !== to) {
         if (isPlaying) stopPlayback(false);
+        captureHistory();
         const [item] = tracks.splice(from, 1);
         tracks.splice(to, 0, item);
         render();
@@ -507,6 +587,8 @@ function scheduleTrack(context, track, startAt, elapsed, masterBus) {
   const when = startAt + Math.max(0, track.offset - elapsed);
   const source = context.createBufferSource();
   const gainNode = context.createGain();
+  const panner = context.createStereoPanner();
+  panner.pan.setValueAtTime(Math.max(-1, Math.min(1, track.pan || 0)), when);
   source.buffer = track.buffer;
   const {fadeIn, fadeOut} = effectiveFades(track);
   const localElapsed = Math.max(0, elapsed - track.offset);
@@ -524,7 +606,7 @@ function scheduleTrack(context, track, startAt, elapsed, masterBus) {
     gainNode.gain.setValueAtTime(track.gain, Math.max(when, startAt + Math.max(0, fadeOutStart - elapsed)));
     gainNode.gain.linearRampToValueAtTime(0, startAt + Math.max(0.001, endTimeline - elapsed));
   }
-  source.connect(gainNode).connect(masterBus);
+  source.connect(gainNode).connect(panner).connect(masterBus);
   source.start(when, sourceOffset, remaining);
   activeSources.push(source);
 }
@@ -616,6 +698,8 @@ async function renderMixdown() {
   for (const track of activeTracks()) {
     const source = offline.createBufferSource();
     const gainNode = offline.createGain();
+    const panner = offline.createStereoPanner();
+    panner.pan.setValueAtTime(Math.max(-1, Math.min(1, track.pan || 0)), track.offset);
     source.buffer = track.buffer;
     const {length, fadeIn, fadeOut} = effectiveFades(track);
     gainNode.gain.setValueAtTime(0, track.offset);
@@ -627,7 +711,7 @@ async function renderMixdown() {
     } else {
       gainNode.gain.setValueAtTime(track.gain, track.offset + length);
     }
-    source.connect(gainNode).connect(masterBus);
+    source.connect(gainNode).connect(panner).connect(masterBus);
     source.start(track.offset, track.trimStart, length);
   }
   const rendered = await offline.startRendering();
@@ -786,6 +870,8 @@ function init() {
   $('aepNewProject').addEventListener('click', newProject);
   $('aepProjectName').addEventListener('input', scheduleProjectAutosave);
   $('aepPlay').addEventListener('click', play);
+  $('aepUndo').addEventListener('click', undoEdit);
+  $('aepRedo').addEventListener('click', redoEdit);
   $('aepPause').addEventListener('click', pausePlayback);
   $('aepStop').addEventListener('click', () => { stopPlayback(true); status('STOP · Abspielposition zurückgesetzt.'); });
   $('aepPlayhead').addEventListener('input', (event) => {
@@ -802,7 +888,16 @@ function init() {
   });
   document.addEventListener('keydown', (event) => {
     if (!$('audioeditor')?.classList.contains('active')) return;
-    if (event.code !== 'Space' || event.repeat || event.target.closest('input,textarea,select,button,[contenteditable="true"]')) return;
+    if (event.target.closest('input,textarea,select,button,[contenteditable="true"]')) return;
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'z') {
+      event.preventDefault();
+      if (event.shiftKey) redoEdit(); else undoEdit();
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'y') {
+      event.preventDefault(); redoEdit(); return;
+    }
+    if (event.code !== 'Space' || event.repeat) return;
     event.preventDefault();
     if (isPlaying) pausePlayback();
     else play();
@@ -813,6 +908,7 @@ function init() {
   });
   $('aepClearTracks').addEventListener('click', () => {
     if (!tracks.length || !confirm('Alle Spuren aus diesem Projekt entfernen? Gespeicherte Audiodateien und Projekte werden nicht gelöscht.')) return;
+    captureHistory();
     stopPlayback(true);
     tracks = [];
     render();
@@ -823,6 +919,7 @@ function init() {
   $('aepSaveToLibrary').addEventListener('click', () => exportWav(true));
   refreshProjectOptions().catch((error) => status('PROJEKTINDEX FEHLER · ' + error.message, true));
   render();
+  updateHistoryButtons();
   loadLibraryOptions();
   window.addEventListener('beforeunload', () => {
     stopPlayback(false);
