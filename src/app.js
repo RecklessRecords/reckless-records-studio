@@ -7,7 +7,7 @@ let selectedDate = todayISO();
 shows = shows.map(s => ({...s, date:s.date || selectedDate, duration:Number(s.duration||10)}));
 write("rr_shows",shows);
 let templates = read("rr_templates");
-function page(p){document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===p));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===p));render();if(p==="music"){renderMusic();loadCloudTracks();}if(p==="livedesk")renderLiveDesk();if(p==="adplanner")renderAds();if(p==="teamdesk")loadTeamDesk();if(p==="radiostats")renderRadioStats();if(p==="station")refreshStation();if(p==="lautadmin")initLautAdmin();if(p==="production")renderProduction();if(p==="promo")renderPromos();if(p==="admin")loadAdminModule(activeAdminModule);if(p==="finance")loadFinance();if(p==="jingles"){renderBriefings();loadPrivateJingles();}if(p==="automation")renderAutomationDesk();}
+function page(p){document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===p));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===p));render();if(p==="music"){renderMusic();loadCloudTracks();}if(p==="livedesk")renderLiveDesk();if(p==="adplanner")renderAds();if(p==="teamdesk")loadTeamDesk();if(p==="radiostats")loadRadioAnalytics();if(p==="station")refreshStation();if(p==="lautadmin")initLautAdmin();if(p==="production")renderProduction();if(p==="promo")renderPromos();if(p==="admin")loadAdminModule(activeAdminModule);if(p==="finance")loadFinance();if(p==="jingles"){renderBriefings();loadPrivateJingles();}if(p==="automation")renderAutomationDesk();}
 document.querySelectorAll(".nav").forEach(b=>b.onclick=()=>page(b.dataset.page));
 document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>page(b.dataset.go));
 function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
@@ -877,7 +877,111 @@ $("teamInviteForm")?.addEventListener("submit",async e=>{
  finally{button.disabled=false;}
 });
 $("teamRefresh")?.addEventListener("click",loadTeamDesk);
-function renderRadioStats(){const played=rrHistory.length,minutes=rrHistory.reduce((sum,h)=>sum+Number(h.duration||0),0),today=todayISO(),todayShows=shows.filter(s=>s.date===today),byType={};for(const s of shows)byType[s.type]=(byType[s.type]||0)+1;const kpis=[["PLAY EVENTS",played],["TRACKS IN LIBRARY",rrTracks.length],["SHOWS TODAY",todayShows.length],["AD CAMPAIGNS",rrAds.length]];$("radioKpis").innerHTML=kpis.map(([k,v])=>'<div class="admin-stat"><small>'+k+'</small><b>'+v+'</b></div>').join("");$("radioHistory").innerHTML=rrHistory.slice(0,30).map(h=>'<div class="item"><strong>'+esc(h.title)+' — '+esc(h.artist)+'</strong><small>'+esc(new Date(h.playedAt).toLocaleString("de-DE"))+' · '+esc(h.source||"Playout")+'</small></div>').join("")||'<div class="empty">Noch keine Wiedergaben protokolliert.</div>';$("radioShowStats").innerHTML=Object.entries(byType).map(([k,v])=>'<div class="statline"><span>'+esc(k)+'</span><b>'+v+'</b></div>').join("")||'<div class="empty">Keine Programmblöcke vorhanden.</div>';}
+function analyticsMetric(label,value){return '<div class="analytics-metric"><small>'+esc(label)+'</small><strong>'+esc(value===undefined||value===null?"—":String(value))+'</strong></div>';}
+function analyticsRows(rows,formatter){
+ return rows.length?rows.map((row,i)=>'<div class="item"><strong>'+esc(formatter(row,i).title)+'</strong><small>'+esc(formatter(row,i).meta||"")+'</small></div>').join(""):'<div class="empty">Noch keine Daten verfügbar.</div>';
+}
+function renderAnalyticsExternalLinks(){
+ const links=[
+  ["laut.fm","https://laut.fm/recklessrecords","Offizieller Sender · Offenbach am Main","LIVE / STATION"],
+  ["RadioReg","https://radioreg.net/","Öffentlicher Sender-Eintrag · API verfügbar","STREAM / HISTORY"],
+  ["MeinRadioPlayer","https://meinradioplayer.de/recklessrecords","Aktueller Titel und zuletzt gespielte Songs","PLAYER / HISTORY"],
+  ["Online Radio Box","https://onlineradiobox.com/de/recklessrecords/playlist/","Playlist-Historie der letzten sieben Tage","PLAYLIST / EXTERN"],
+  ["radio.de","https://www.radio.de/s/lautfm-recklessrecords","Zusätzlicher Sender-Eintrag","DIRECTORY"],
+  ["RecklessRecords Website","https://recklessrecords.de/","Eigene Website · Events, News und Community","OWN WEBSITE"]
+ ];
+ $("recklessExternalSources").innerHTML=links.map(([name,url,desc,tag])=>'<a class="external-source" href="'+url+'" target="_blank" rel="noopener noreferrer"><span><b>'+esc(name)+'</b><small>'+esc(desc)+'</small></span><em>'+esc(tag)+' ↗</em></a>').join("");
+}
+function renderRadioStats(){
+ const played=rrHistory.length,today=todayISO(),todayShows=shows.filter(s=>s.date===today),byType={};
+ for(const s of shows)byType[s.type]=(byType[s.type]||0)+1;
+ const kpis=[["STUDIO PLAY EVENTS",played],["MUSIKTITEL",rrTracks.length],["SHOWS HEUTE",todayShows.length],["WERBEKAMPAGNEN",rrAds.length]];
+ $("radioKpis").innerHTML=kpis.map(([k,v])=>'<div class="admin-stat"><small>'+k+'</small><b>'+v+'</b></div>').join("");
+ $("radioHistory").innerHTML=rrHistory.slice(0,30).map(h=>'<div class="item"><strong>'+esc(h.title)+' — '+esc(h.artist)+'</strong><small>'+esc(new Date(h.playedAt).toLocaleString("de-DE"))+' · '+esc(h.source||"Playout")+'</small></div>').join("")||'<div class="empty">Noch keine Studio-Wiedergaben protokolliert.</div>';
+ $("radioShowStats").innerHTML=Object.entries(byType).map(([k,v])=>'<div class="statline"><span>'+esc(k)+'</span><b>'+v+'</b></div>').join("")||'<div class="empty">Keine Programmblöcke vorhanden.</div>';
+ renderAnalyticsExternalLinks();
+}
+function analyticsMetricList(elId,items){
+ const el=$(elId);if(el)el.innerHTML=items.map(([label,value])=>analyticsMetric(label,value)).join("");
+}
+function renderLogBars(elId,log,label){
+ const el=$(elId);if(!el)return;
+ const rows=Object.entries(log||{}).sort((a,b)=>a[0].localeCompare(b[0])).slice(-15);
+ if(!rows.length){el.innerHTML='<div class="empty">Keine Verlaufsdaten von dieser Quelle geliefert.</div>';return;}
+ const max=Math.max(1,...rows.map(x=>Number(x[1])||0));
+ el.innerHTML=rows.map(([date,value])=>'<div class="analytics-log-row"><span>'+esc(date)+'</span><div class="analytics-log-track"><i style="width:'+Math.max(0,Math.min(100,(Number(value)||0)/max*100))+'%"></i></div><b>'+esc(value)+'</b></div>').join("");
+}
+async function loadLautAdminAnalytics(){
+ const status=$("lautAdminAnalyticsStatus");if(status)status.textContent="PRÜFE GESPEICHERTEN RADIOADMIN-TOKEN …";
+ try{
+  if(!window.studioInfo?.laut){throw new Error("Radioadmin-Funktion ist nur in der Windows-Desktop-App verfügbar.");}
+  const token=await laut.tokenStatus();if(!token.configured){throw new Error("Kein Radioadmin-Token gespeichert. Bitte im laut.fm Radioadmin-Bereich verbinden.");}
+  const stations=await laut.stations(),list=Array.isArray(stations)?stations:(stations?.stations||[]);
+  const station=list.find(x=>String(x.name||"").toLowerCase()==="recklessrecords")||list[0];
+  if(!station?.id)throw new Error("RecklessRecords wurde im Radioadmin-Konto nicht gefunden.");
+  const [stats,tracks]=await Promise.all([laut.listenerStats(Number(station.id)),laut.trackStats({stationId:Number(station.id)})]);
+  analyticsMetricList("lautAdminMetrics",[
+   ["AKTUELLE HÖRER",stats.listeners_now],["RADIOADMIN POSITION",stats.position_now],
+   ["SWITCH-ONS (LETZTER TAG)",Object.values(stats.switchons_log||{}).slice(-1)[0]??"—"],
+   ["TLH (LETZTER TAG)",Object.values(stats.tlh_log||{}).slice(-1)[0]??"—"]
+  ]);
+  renderLogBars("lautAdminHistory",stats.switchons_log,"Switch-ons");
+  const rows=Array.isArray(tracks)?tracks:[];
+  $("lautTrackAnalytics").innerHTML=rows.slice(0,25).map(t=>'<div class="item"><strong>'+esc((t.artist?.name||t.artist_name||"Unbekannter Interpret")+" — "+(t.title||"Unbekannter Titel"))+'</strong><small>'+esc(t.started_at||"")+" · "+esc(t.listeners??"—")+" Hörer · "+(t.live?"LIVE":"AUTO-DJ")+'</small></div>').join("")||'<div class="empty">Keine Track-Statistik für heute verfügbar.</div>';
+  if(status)status.textContent="RADIOADMIN VERBUNDEN · "+(station.name||"RECKLESSRECORDS")+" · DATEN AKTUALISIERT";
+ }catch(error){
+  if(status)status.textContent="RADIOADMIN NICHT VERFÜGBAR · "+error.message;
+  $("lautAdminMetrics").innerHTML=analyticsMetric("STATUS","Token / Station prüfen");
+  $("lautAdminHistory").innerHTML='<div class="empty">Hörerhistorie ist erst nach Radioadmin-Anmeldung verfügbar.</div>';
+  $("lautTrackAnalytics").innerHTML='<div class="empty">Trackstatistik ist erst nach Radioadmin-Anmeldung verfügbar.</div>';
+ }
+}
+async function loadLautPublicAnalytics(){
+ const status=$("lautPublicAnalyticsStatus");
+ try{
+  const [info,current,listeners,last]=await Promise.all([
+   lautGet("/station/"+STATION),lautGet("/station/"+STATION+"/current_song"),
+   lautGet("/station/"+STATION+"/listeners"),lautGet("/station/"+STATION+"/last_songs")
+  ]);
+  const cur=Array.isArray(current)?current[0]:current;
+  const count=typeof listeners==="number"?listeners:valueOf(listeners,["listeners","count","current_listeners"],"—");
+  analyticsMetricList("lautPublicMetrics",[["LIVE-HÖRER",count],["AKTUELLER TITEL",trackName(cur)],["INTERPRET",trackArtist(cur)],["STATION",valueOf(info,["name","display_name"],STATION)]]);
+  const rows=asList(last).slice(0,12);
+  $("lautPublicHistory").innerHTML=rows.map(t=>'<div class="item"><strong>'+esc(trackName(t))+' — '+esc(trackArtist(t))+'</strong><small>'+esc(valueOf(t,["started_at","time","played_at"],""))+'</small></div>').join("")||'<div class="empty">Keine Titelhistorie geliefert.</div>';
+  if(status)status.textContent="ÖFFENTLICHE LAUT.FM API · LIVE-DATEN";
+ }catch(error){if(status)status.textContent="ÖFFENTLICHE API NICHT ERREICHBAR · "+error.message;$("lautPublicMetrics").innerHTML=analyticsMetric("STATUS","Nicht erreichbar");}
+}
+async function loadRadioRegAnalytics(){
+ const status=$("radioRegStatus");
+ try{
+  const response=await fetch("https://api.radioreg.net/stream",{headers:{Accept:"application/json"}});
+  if(!response.ok)throw new Error("RadioReg API "+response.status);
+  const streams=await response.json();
+  const matches=(Array.isArray(streams)?streams:[]).filter(s=>String(s.name||"").toLowerCase().replace(/[^a-z0-9]/g,"")==="recklessrecords"||String(s.organization?.name||"").toLowerCase().replace(/[^a-z0-9]/g,"")==="recklessrecords");
+  const stream=matches.find(s=>String(s.name||"").toLowerCase().replace(/[^a-z0-9]/g,"")==="recklessrecords")||matches[0];
+  if(!stream?.id)throw new Error("Kein aktiver RecklessRecords-Stream im RadioReg-Verzeichnis gefunden.");
+  const [history,votes]=await Promise.all([
+   fetch("https://api.radioreg.net/stream/"+encodeURIComponent(stream.id)+"/history").then(r=>{if(!r.ok)throw new Error("Song-Historie "+r.status);return r.json();}),
+   fetch("https://api.radioreg.net/stream/"+encodeURIComponent(stream.id)+"/votes").then(r=>{if(!r.ok)throw new Error("Votes "+r.status);return r.json();})
+  ]);
+  const song=stream.song||history.current||{};
+  analyticsMetricList("radioRegMetrics",[
+   ["STREAM-ID",stream.id],["AKTUELLER TITEL",song.title||"—"],["INTERPRET",song.artist||"—"],
+   ["VOTES SCORE",votes.score??"—"],["UPVOTES",votes.upvotes??"—"],["DOWNVOTES",votes.downvotes??"—"]
+  ]);
+  const songs=history.history||[];
+  $("radioRegHistory").innerHTML=songs.map(t=>'<div class="item"><strong>'+esc(t.title||"Unbekannter Titel")+' — '+esc(t.artist||"Unbekannter Interpret")+'</strong><small>'+esc(t.playedAt||"")+'</small></div>').join("")||'<div class="empty">RadioReg hat noch keine Songhistorie geliefert.</div>';
+  $("radioRegVotes").innerHTML='<div class="statline"><span>Positive Votes</span><b>'+esc(votes.upvotes??"—")+'</b></div><div class="statline"><span>Negative Votes</span><b>'+esc(votes.downvotes??"—")+'</b></div><div class="statline"><span>Score</span><b>'+esc(votes.score??"—")+'</b></div>';
+  if(status)status.textContent="RADIOREG API · "+(stream.organization?.name||stream.name)+" · "+(stream.tags||[]).join(" / ");
+ }catch(error){if(status)status.textContent="RADIOREG NICHT VERFÜGBAR · "+error.message;$("radioRegMetrics").innerHTML=analyticsMetric("STATUS","Kein aktiver API-Eintrag");$("radioRegHistory").innerHTML='<div class="empty">Kein Stream oder keine Songhistorie gefunden.</div>';$("radioRegVotes").innerHTML='<div class="empty">Keine Vote-Daten verfügbar.</div>';}
+}
+async function loadRadioAnalytics(){
+ renderRadioStats();
+ $("analyticsUpdated").textContent="ANALYTICS · QUELLEN WERDEN AKTUALISIERT …";
+ await Promise.all([loadLautAdminAnalytics(),loadLautPublicAnalytics(),loadRadioRegAnalytics()]);
+ $("analyticsUpdated").textContent="LETZTE AKTUALISIERUNG · "+new Date().toLocaleString("de-DE");
+}
+$("analyticsRefresh")?.addEventListener("click",loadRadioAnalytics);
 
 render();
 refreshStation();
