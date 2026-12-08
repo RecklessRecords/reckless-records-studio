@@ -32,3 +32,46 @@ Die Funktion prüft die Supabase-Sitzung und Teamrolle, legt einen Generierungsa
 - Für KI-Audio sind ein eigener ElevenLabs-API-Schlüssel und gegebenenfalls ein kostenpflichtiges Kontingent erforderlich.
 - Der Supabase-Plan muss Edge Functions und Storage in ausreichender Kapazität unterstützen.
 - Sendeautomation und Live-Stream-Ausgabe sind getrennte Komponenten. Ein Showplan oder KI-Jingle allein sendet noch nicht automatisch zum laut.fm-Livestream.
+
+
+## Version 0.0.1547 – Team Desk und Musikbibliothek
+
+- Team Desk: Owner/Admin können eine Einladung per E-Mail auslösen. Der eingeladene Nutzer setzt sein eigenes Passwort über Supabase Auth.
+- Die neue Edge Function `create-team-invite` prüft die Sitzung und Owner/Admin-Rolle serverseitig. Vergabe von Owner/Admin-Rollen ist über die UI gesperrt.
+- Für die Funktion muss `SUPABASE_SERVICE_ROLE_KEY` als Supabase Edge Function Secret gesetzt sein. Niemals diesen Schlüssel in die Desktop-App eintragen.
+- Deploy: `supabase functions deploy create-team-invite`
+- Musikbibliothek: mehrere einzelne Audiodateien oder ein vollständiger Ordner können in einem Batch importiert werden. Dateien bis 100 MB werden einzeln verarbeitet; fehlgeschlagene Dateien werden im Importstatus gezählt.
+- Offline-Importe landen in IndexedDB; bei aktiver Anmeldung werden Dateien in den privaten `rr-audio`-Bucket hochgeladen.
+- laut.fm-Sendeplan zeigt jetzt den Playlist-Namen neben der Playlist-ID; Playlist-Einträge zeigen Tracknamen, wenn die Radioadmin-API diese Metadaten liefert oder die Track-Suche eine eindeutige ID-Übereinstimmung findet. Andernfalls bleibt die Track-ID als Fallback sichtbar.
+- Show Planner zeigt neben dem Blocktitel auch den Moderator/Host direkt auf dem Zeitachsen-Block.
+
+
+## Version 0.0.1547 – Multi-Source Radio Analytics
+
+### laut.fm Radioadmin
+- The desktop main process now exposes `GET /stations/{station_id}/stats` and `GET /stations/{station_id}/tracks/stats` using the already encrypted Radioadmin token.
+- The Analytics page displays `listeners_now`, `position_now`, `switchons_log`, `tlh_log`, and today's per-track statistics.
+- The station is matched by the exact Radioadmin station name `recklessrecords`; the app does not silently use the first station in a multi-station account.
+- Historical track statistics can be requested for `24h` or a calendar date by the preload bridge when needed.
+
+### Public laut.fm
+- Public station info, current song, current listeners, and last songs are loaded from the public laut.fm API.
+- Public live listeners are not presented as historical reach.
+
+### RadioReg
+- The app discovers the active stream by matching the exact RecklessRecords stream or organization name from `GET https://api.radioreg.net/stream`.
+- For a matched stream it loads the public song history and vote totals.
+- The public API documentation describes stream history and votes as unauthenticated endpoints. If the directory has no active matching stream or CORS/network access fails, the module shows a source-specific unavailable status instead of fabricated metrics.
+
+### External directory links
+- MeinRadioPlayer: public now-playing and recent-track listing.
+- Online Radio Box: public playlist page advertises a seven-day track history.
+- radio.de: additional directory listing.
+- RecklessRecords website: own public site.
+- These pages are linked, not scraped. No public API or owner analytics endpoint was verified for them, so they are not counted as live audience metrics.
+
+### Boundaries
+- Radioadmin statistics require the saved laut.fm Radioadmin token and a station account that exposes the exact `recklessrecords` station.
+- RadioReg votes represent votes on RadioReg, not listener counts.
+- Third-party directory pages may be cached or delayed; their page views/followers are not exposed as reliable station analytics.
+- Studio play events remain separate from stream reach and third-party directory data.
