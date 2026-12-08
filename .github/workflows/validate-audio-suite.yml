@@ -6,6 +6,7 @@ on:
       - "feature/audio-production-suite-*"
       - "feature/ai-jingle-studio-*"
       - "feature/broadcast-automation-*"
+      - "feature/studio-library-team-*"
     paths:
       - "src/**"
       - "supabase/**"
@@ -50,7 +51,7 @@ jobs:
         with:
           deno-version: v2.x
       - name: Type-check Supabase Edge Function
-        run: deno check supabase/functions/jingle-generate/index.ts
+        run: deno check supabase/functions/jingle-generate/index.ts && deno check supabase/functions/create-team-invite/index.ts
 
   windows-installer:
     runs-on: windows-latest
