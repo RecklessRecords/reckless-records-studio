@@ -17,6 +17,9 @@
   "build": {
     "appId": "de.recklessrecords.studio",
     "productName": "Reckless Records Studio",
+    "directories": {
+      "output": "release"
+    },
     "files": [
       "main.cjs",
       "preload.cjs",
