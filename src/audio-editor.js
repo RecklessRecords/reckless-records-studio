@@ -7,6 +7,7 @@ const STORE_PROJECTS = 'projects';
 const MAX_FILE_BYTES = 150 * 1024 * 1024;
 const MAX_EXPORT_SECONDS = 15 * 60;
 const DEFAULT_ZOOM = 48;
+const TRACK_GUTTER_WIDTH = 220;
 let dbPromise;
 let audioContext = null;
 let tracks = [];
@@ -237,7 +238,7 @@ function rulerHtml(width, duration) {
 
 function render() {
   const duration = Math.max(60, Math.ceil(projectDuration() / 10) * 10);
-  const width = Math.max(960, duration * pixelsPerSecond);
+  const width = Math.max(960, TRACK_GUTTER_WIDTH + duration * pixelsPerSecond);
   const content = $('aepTimelineContent');
   const trackList = $('aepTrackList');
   if (!content || !trackList) return;
@@ -454,6 +455,19 @@ function renderTransport() {
   });
 }
 
+function effectiveFades(track) {
+  const length = Math.max(0, track.trimEnd - track.trimStart);
+  let fadeIn = Math.min(Math.max(0, track.fadeIn), length);
+  let fadeOut = Math.min(Math.max(0, track.fadeOut), length);
+  const total = fadeIn + fadeOut;
+  if (total > length && total > 0) {
+    const scale = length / total;
+    fadeIn *= scale;
+    fadeOut *= scale;
+  }
+  return {length, fadeIn, fadeOut};
+}
+
 function scheduleTrack(context, track, startAt, elapsed) {
   const sourceOffset = track.trimStart + Math.max(0, elapsed - track.offset);
   const remaining = track.trimEnd - sourceOffset;
@@ -462,8 +476,7 @@ function scheduleTrack(context, track, startAt, elapsed) {
   const source = context.createBufferSource();
   const gainNode = context.createGain();
   source.buffer = track.buffer;
-  const fadeIn = Math.min(track.fadeIn, track.trimEnd - track.trimStart);
-  const fadeOut = Math.min(track.fadeOut, track.trimEnd - track.trimStart);
+  const {fadeIn, fadeOut} = effectiveFades(track);
   const localElapsed = Math.max(0, elapsed - track.offset);
   const startGain = fadeIn > 0 && localElapsed < fadeIn ? track.gain * (localElapsed / fadeIn) : track.gain;
   gainNode.gain.setValueAtTime(startGain, when);
@@ -537,10 +550,15 @@ function encodeWav(buffer) {
   view.setUint16(32, channels * bytesPerSample, true); view.setUint16(34, 16, true);
   writeString(36, 'data'); view.setUint32(40, dataLength, true);
   const channelData = Array.from({length: channels}, (_, index) => buffer.getChannelData(index));
+  let peak = 0;
+  for (const channel of channelData) {
+    for (let i = 0; i < frames; i += 1) peak = Math.max(peak, Math.abs(channel[i]));
+  }
+  const peakSafetyGain = peak > 0.98 ? 0.98 / peak : 1;
   let offset = 44;
   for (let i = 0; i < frames; i += 1) {
     for (let channel = 0; channel < channels; channel += 1) {
-      const sample = Math.max(-1, Math.min(1, channelData[channel][i]));
+      const sample = Math.max(-1, Math.min(1, channelData[channel][i] * peakSafetyGain));
       view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
       offset += 2;
     }
@@ -562,14 +580,12 @@ async function renderMixdown() {
     const source = offline.createBufferSource();
     const gainNode = offline.createGain();
     source.buffer = track.buffer;
-    const length = track.trimEnd - track.trimStart;
-    const fadeIn = Math.min(track.fadeIn, length);
-    const fadeOut = Math.min(track.fadeOut, length);
+    const {length, fadeIn, fadeOut} = effectiveFades(track);
     gainNode.gain.setValueAtTime(0, track.offset);
     if (fadeIn > 0) gainNode.gain.linearRampToValueAtTime(track.gain, track.offset + fadeIn);
     else gainNode.gain.setValueAtTime(track.gain, track.offset);
     if (fadeOut > 0) {
-      gainNode.gain.setValueAtTime(track.gain, Math.max(track.offset, track.offset + length - fadeOut));
+      gainNode.gain.setValueAtTime(track.gain, track.offset + length - fadeOut);
       gainNode.gain.linearRampToValueAtTime(0, track.offset + length);
     } else {
       gainNode.gain.setValueAtTime(track.gain, track.offset + length);
