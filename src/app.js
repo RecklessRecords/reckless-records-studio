@@ -428,29 +428,47 @@ function findOverlap(candidate,ignoreIndex){
 function showWarning(msg){const w=$("scheduleWarning");w.hidden=false;w.textContent=msg;}
 function clearWarning(){const w=$("scheduleWarning");w.hidden=true;w.textContent="";}
 function drawTimeline(){
- const hours=$("timelineHours"); if(!hours)return;
- document.querySelectorAll(".block-tool").forEach(tool=>{tool.ondragstart=e=>{e.dataTransfer.setData("text/plain","new:"+tool.dataset.type);e.dataTransfer.effectAllowed="copy";};});
-
+ const hours=$("timelineHours");if(!hours)return;
+ document.querySelectorAll(".block-tool").forEach(tool=>{
+  tool.setAttribute("draggable","true");
+  tool.ondragstart=e=>{e.dataTransfer.effectAllowed="copy";e.dataTransfer.setData("text/plain","new:"+tool.dataset.type);};
+ });
  $("planDate").value=selectedDate;
  hours.innerHTML=Array.from({length:17},(_,i)=>`<span>${String(i+8).padStart(2,"0")}:00</span>`).join("");
- const blocks=$("timelineBlocks"), day=blocksForDay();
+ const blocks=$("timelineBlocks"),day=blocksForDay();
  const colors={Song:"song",Moderation:"moderation",Werbung:"werbung",News:"news",Traffic:"traffic",Interview:"interview"};
- blocks.innerHTML=day.map((s,row)=>{const mins=minutesOf(s)-8*60;const left=Math.max(0,Math.min(100,mins/960*100));const width=Math.max(2,(Number(s.duration||10)/960)*100);const top=8+row*43;return `<button draggable="true" class="time-block ${colors[s.type]||"song"}" data-block="${s._index}" style="left:${left}%;width:${width}%;top:${top}px" title="${esc(s.title)} · ${esc(s.time)}"><span>${esc(s.title)} · ${esc(s.time)}</span><i class="resize-handle" title="Dauer ziehen"></i></button>`}).join("");
- $("timelineBlocks").style.height=Math.max(620,day.length*43+50)+"px";
+ blocks.innerHTML=day.map((s,row)=>{const mins=minutesOf(s)-480,left=Math.max(0,Math.min(100,mins/960*100)),width=Math.max(2,Number(s.duration||10)/960*100),top=8+row*48;return `<button type="button" draggable="true" class="time-block ${colors[s.type]||"song"}" data-block="${s._index}" style="left:${left}%;width:${width}%;top:${top}px" title="Ziehen zum Verschieben · Anklicken zum Bearbeiten"><span>${esc(s.title)} · ${esc(s.time)} · ${Number(s.duration||10)} min</span><i class="resize-handle" title="Dauer ziehen"></i></button>`}).join("");
+ blocks.style.height=Math.max(620,day.length*48+60)+"px";
  $("timelineSummary").textContent=day.length+" PROGRAMMBLÖCKE · "+new Date(selectedDate+"T12:00:00").toLocaleDateString("de-DE");
  $("blockStats").innerHTML=["Song","Moderation","Werbung","News","Traffic","Interview"].map(t=>`<div class="statline"><span>${t}</span><b>${day.filter(x=>x.type===t).length}</b></div>`).join("");
+ const detail=(index)=>{
+  const s=shows[index];if(!s)return;
+  blocks.querySelectorAll(".time-block").forEach(x=>x.classList.toggle("selected",Number(x.dataset.block)===index));
+  $("blockDetails").innerHTML=`<div class="detail-label">BLOCK BEARBEITEN</div>
+  <label>TITEL<input id="editShowTitle" value="${esc(s.title)}"></label>
+  <label>TYP<select id="editShowType">${["Moderation","Song","Werbung","News","Traffic","Interview"].map(t=>`<option ${s.type===t?"selected":""}>${t}</option>`).join("")}</select></label>
+  <div class="two"><label>DATUM<input id="editShowDate" type="date" value="${esc(s.date)}"></label><label>START<input id="editShowTime" type="time" value="${esc(s.time)}"></label></div>
+  <label>DAUER<select id="editShowDuration">${[5,10,15,20,30,45,60,90,120,180,240].map(n=>`<option value="${n}" ${Number(s.duration||10)===n?"selected":""}>${n} Minuten</option>`).join("")}</select></label>
+  <label>MODERATOR / NOTIZ<input id="editShowHost" value="${esc(s.host||"")}"></label>
+  <div class="row"><button class="glowbtn" id="saveShowEdit" type="button">ÄNDERUNGEN SPEICHERN</button><button class="mini" id="duplicateShow" type="button">DUPLIZIEREN</button></div>
+  <button class="danger-mini" id="removeShow" type="button">BLOCK LÖSCHEN</button>`;
+  $("saveShowEdit").onclick=()=>{const proposed={...s,title:$("editShowTitle").value.trim(),type:$("editShowType").value,date:$("editShowDate").value,time:$("editShowTime").value,duration:Number($("editShowDuration").value),host:$("editShowHost").value};if(!proposed.title||!proposed.date||!proposed.time){showWarning("Bitte Titel, Datum und Startzeit ausfüllen.");return;}const conflict=findOverlap(proposed,index);if(conflict){showWarning("ZEITKONFLIKT mit „"+conflict.title+"“. Änderung nicht gespeichert.");return;}Object.assign(s,proposed);selectedDate=s.date;write("rr_shows",shows);clearWarning();render();detail(index);};
+  $("duplicateShow").onclick=()=>{const copy={...s,title:s.title+" (Kopie)",saved:Date.now()};const start=minutesOf(copy)+Number(copy.duration||10);copy.time=String(Math.floor(start/60)%24).padStart(2,"0")+":"+String(start%60).padStart(2,"0");if(start>=1440||findOverlap(copy,-1)){showWarning("Kopie passt nicht direkt hinter diesen Block. Bitte erstelle sie über das Formular.");return;}shows.push(copy);write("rr_shows",shows);render();detail(shows.length-1);};
+  $("removeShow").onclick=()=>{if(confirm("Diesen Programmblock wirklich löschen?")){shows.splice(index,1);write("rr_shows",shows);render();}};
+ };
  blocks.querySelectorAll("[data-block]").forEach(b=>{
   b.addEventListener("dragstart",e=>{e.dataTransfer.setData("text/plain","existing:"+b.dataset.block);e.dataTransfer.effectAllowed="move";});
-  const handle=b.querySelector(".resize-handle");handle?.addEventListener("pointerdown",e=>{e.preventDefault();e.stopPropagation();const index=Number(b.dataset.block),item=shows[index],startX=e.clientX,startDuration=Number(item.duration||10),timelineWidth=blocks.getBoundingClientRect().width;handle.setPointerCapture(e.pointerId);const move=ev=>{const delta=Math.round(((ev.clientX-startX)/timelineWidth*960)/5)*5;const next=Math.max(5,Math.min(360,startDuration+delta));b.style.width=Math.max(2,next/960*100)+"%";};const up=ev=>{handle.removeEventListener("pointermove",move);handle.removeEventListener("pointerup",up);const delta=Math.round(((ev.clientX-startX)/timelineWidth*960)/5)*5;const proposed={...item,duration:Math.max(5,Math.min(360,startDuration+delta))};const conflict=findOverlap(proposed,index);if(conflict){showWarning("DAUER NICHT GEÄNDERT: Überschneidung mit „"+conflict.title+"“.");}else{item.duration=proposed.duration;write("rr_shows",shows);clearWarning();render();}};handle.addEventListener("pointermove",move);handle.addEventListener("pointerup",up,{once:true});});
-  b.onclick=()=>{const index=Number(b.dataset.block),s=shows[index];blocks.querySelectorAll(".time-block").forEach(x=>x.classList.remove("selected"));b.classList.add("selected");$("blockDetails").innerHTML=`<div class="detail-label">AUSGEWÄHLTER BLOCK</div><div class="detail-value"><b>${esc(s.title)}</b></div><div class="detail-label">TYP</div><div class="detail-value">${esc(s.type)}</div><div class="detail-label">DATUM / START</div><div class="detail-value">${esc(s.date)} · ${esc(s.time)}</div><div class="detail-label">MODERATOR / NOTIZ</div><div class="detail-value">${esc(s.host||"—")}</div><div class="detail-label">DAUER ÄNDERN</div><select id="detailDuration"><option value="5">5 Minuten</option><option value="10">10 Minuten</option><option value="15">15 Minuten</option><option value="30">30 Minuten</option><option value="45">45 Minuten</option><option value="60">60 Minuten</option></select><button class="mini" id="saveDuration">DAUER SPEICHERN</button> <button class="danger-mini" onclick="deleteShow(${index})">BLOCK ENTFERNEN</button>`;
-   const d=$("detailDuration");d.value=String(s.duration||10);$("saveDuration").onclick=()=>{const proposed={...s,duration:Number(d.value)};const overlap=findOverlap(proposed,index);if(overlap){showWarning("ZEITKONFLIKT mit „"+overlap.title+"“ – Dauer wurde nicht geändert.");return;}s.duration=proposed.duration;write("rr_shows",shows);clearWarning();render();};
-  };
+  b.addEventListener("click",()=>detail(Number(b.dataset.block)));
+  const handle=b.querySelector(".resize-handle");
+  handle?.addEventListener("pointerdown",e=>{e.preventDefault();e.stopPropagation();const index=Number(b.dataset.block),item=shows[index],x=e.clientX,duration=Number(item.duration||10),width=blocks.getBoundingClientRect().width;const move=ev=>{const delta=Math.round(((ev.clientX-x)/width*960)/5)*5;b.style.width=Math.max(2,Math.max(5,Math.min(360,duration+delta))/960*100)+"%";};const up=ev=>{handle.removeEventListener("pointermove",move);const delta=Math.round(((ev.clientX-x)/width*960)/5)*5,proposed={...item,duration:Math.max(5,Math.min(360,duration+delta))},conflict=findOverlap(proposed,index);if(conflict)showWarning("DAUER NICHT GEÄNDERT: Überschneidung mit „"+conflict.title+"“.");else{item.duration=proposed.duration;write("rr_shows",shows);clearWarning();render();detail(index);}};handle.addEventListener("pointermove",move);handle.addEventListener("pointerup",up,{once:true});});
  });
- blocks.ondragover=e=>{e.preventDefault();e.dataTransfer.dropEffect="move";};
- blocks.ondrop=e=>{e.preventDefault();const payload=e.dataTransfer.getData("text/plain");const rect=blocks.getBoundingClientRect();const pct=Math.max(0,Math.min(.999,(e.clientX-rect.left)/rect.width));let mins=Math.round((pct*960)/5)*5;let total=8*60+mins;const time=String(Math.floor(total/60)).padStart(2,"0")+":"+String(total%60).padStart(2,"0");
- if(payload.startsWith("new:")){const type=payload.slice(4),block={title:type+" "+(blocksForDay().filter(x=>x.type===type).length+1),type,time,date:selectedDate,duration:10,host:"",saved:Date.now()};const conflict=findOverlap(block,-1);if(conflict){showWarning("BLOCK NICHT EINGEFÜGT: Überschneidung mit „"+conflict.title+"“.");return;}shows.push(block);write("rr_shows",shows);clearWarning();render();return;}
- if(payload.startsWith("existing:")){const i=Number(payload.slice(9));if(!Number.isInteger(i)||!shows[i]||shows[i].date!==selectedDate)return;const proposed={...shows[i],time};const overlap=findOverlap(proposed,i);if(overlap){showWarning("VERSCHIEBEN NICHT MÖGLICH: Überschneidung mit „"+overlap.title+"“.");return;}shows[i].time=time;write("rr_shows",shows);clearWarning();render();}};
+ blocks.ondragover=e=>{e.preventDefault();e.dataTransfer.dropEffect=e.dataTransfer.types.includes("text/plain")?"move":"copy";};
+ blocks.ondrop=e=>{e.preventDefault();const payload=e.dataTransfer.getData("text/plain");if(!payload)return;const rect=blocks.getBoundingClientRect(),scroll=$("timelineScroll")?.scrollLeft||0,pct=Math.max(0,Math.min(.999,(e.clientX-rect.left+scroll)/rect.width)),total=480+Math.round(pct*960/5)*5,time=String(Math.floor(total/60)).padStart(2,"0")+":"+String(total%60).padStart(2,"0");
+  if(payload.startsWith("new:")){const type=payload.slice(4),block={title:type+" "+(blocksForDay().filter(x=>x.type===type).length+1),type,time,date:selectedDate,duration:10,host:"",saved:Date.now()};const conflict=findOverlap(block,-1);if(conflict){showWarning("BLOCK NICHT EINGEFÜGT: Überschneidung mit „"+conflict.title+"“.");return;}shows.push(block);write("rr_shows",shows);clearWarning();render();detail(shows.length-1);return;}
+  if(payload.startsWith("existing:")){const index=Number(payload.slice(9));if(!Number.isInteger(index)||!shows[index])return;const proposed={...shows[index],date:selectedDate,time};const conflict=findOverlap(proposed,index);if(conflict){showWarning("VERSCHIEBEN NICHT MÖGLICH: Überschneidung mit „"+conflict.title+"“.");return;}Object.assign(shows[index],proposed);write("rr_shows",shows);clearWarning();render();detail(index);}
+ };
 }
+
 
 $("todayPlan")?.addEventListener("click",()=>{ $("blockDetails").textContent="Tagesplan · lokale Planung";});
 $("testPlan")?.addEventListener("click",()=>{ $("blockDetails").textContent="TESTMODUS · Zeitplan lokal geprüft. Es wurde nichts live geschaltet.";});
