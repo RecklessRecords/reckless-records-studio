@@ -16,6 +16,7 @@ let playhead = 0;
 let playbackStartedAt = 0;
 let playbackOrigin = 0;
 let activeSources = [];
+let activeMasterNode = null;
 let animationFrame = 0;
 let pixelsPerSecond = DEFAULT_ZOOM;
 let isPlaying = false;
@@ -484,7 +485,18 @@ function effectiveFades(track) {
   return {length, fadeIn, fadeOut};
 }
 
-function scheduleTrack(context, track, startAt, elapsed) {
+function createMasterBus(context) {
+  const compressor = context.createDynamicsCompressor();
+  compressor.threshold.value = -8;
+  compressor.knee.value = 18;
+  compressor.ratio.value = 4;
+  compressor.attack.value = 0.003;
+  compressor.release.value = 0.25;
+  compressor.connect(context.destination);
+  return compressor;
+}
+
+function scheduleTrack(context, track, startAt, elapsed, masterBus) {
   const sourceOffset = track.trimStart + Math.max(0, elapsed - track.offset);
   const remaining = track.trimEnd - sourceOffset;
   if (remaining <= 0) return;
@@ -508,7 +520,7 @@ function scheduleTrack(context, track, startAt, elapsed) {
     gainNode.gain.setValueAtTime(track.gain, Math.max(when, startAt + Math.max(0, fadeOutStart - elapsed)));
     gainNode.gain.linearRampToValueAtTime(0, startAt + Math.max(0.001, endTimeline - elapsed));
   }
-  source.connect(gainNode).connect(context.destination);
+  source.connect(gainNode).connect(masterBus);
   source.start(when, sourceOffset, remaining);
   activeSources.push(source);
 }
@@ -520,11 +532,13 @@ async function play() {
     const context = getAudioContext();
     if (context.state === 'suspended') await context.resume();
     stopSources();
+    const masterBus = createMasterBus(context);
+    activeMasterNode = masterBus;
     const startAt = context.currentTime + 0.03;
     playbackStartedAt = startAt;
     playbackOrigin = playhead;
     isPlaying = true;
-    activeTracks().forEach((track) => scheduleTrack(context, track, startAt, playhead));
+    activeTracks().forEach((track) => scheduleTrack(context, track, startAt, playhead, masterBus));
     status('WIEDERGABE LÄUFT · ' + activeTracks().length + ' AKTIVE SPUREN');
     const tick = () => {
       if (!isPlaying) return;
@@ -592,6 +606,7 @@ async function renderMixdown() {
   const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   if (!OfflineCtx) throw new Error('Offline-Audio-Rendering wird von dieser Laufzeitumgebung nicht unterstützt.');
   const offline = new OfflineCtx(2, frameCount, sampleRate);
+  const masterBus = createMasterBus(offline);
   for (const track of activeTracks()) {
     const source = offline.createBufferSource();
     const gainNode = offline.createGain();
@@ -606,7 +621,7 @@ async function renderMixdown() {
     } else {
       gainNode.gain.setValueAtTime(track.gain, track.offset + length);
     }
-    source.connect(gainNode).connect(offline.destination);
+    source.connect(gainNode).connect(masterBus);
     source.start(track.offset, track.trimStart, length);
   }
   const rendered = await offline.startRendering();
@@ -629,6 +644,13 @@ function safeFileName(value) {
 }
 
 async function exportWav(saveToLibrary = false) {
+  if (saveToLibrary) {
+    const expectedBytes = 44 + Math.ceil(projectDuration() * 44100) * 2 * 2;
+    if (expectedBytes > 100 * 1024 * 1024) {
+      status('CLOUD-SPEICHERLIMIT · Dieser WAV-Mixdown wäre größer als 100 MB. Bitte lokal exportieren oder das Projekt kürzen.', true);
+      return;
+    }
+  }
   const button = saveToLibrary ? $('aepSaveToLibrary') : $('aepExportWav');
   if (button) button.disabled = true;
   try {
