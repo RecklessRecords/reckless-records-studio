@@ -775,6 +775,24 @@ async function rrCrossfadeToPrepared(){
 }
 $("musicPrepareNext")?.addEventListener("click",rrPrepareNextDeck);
 $("musicCrossfade")?.addEventListener("click",rrCrossfadeToPrepared);
+let rrAutoCrossfadeBusy=false,rrAutoCrossfadeLastTrack=null;
+async function rrAutoCrossfadeTick(){
+ if(rrAutoCrossfadeBusy||!rrActiveAudio||rrActiveAudio.paused||rrActiveAudio.ended)return;
+ const current=rrCurrentPlayout?.title+"|"+rrCurrentPlayout?.artist;
+ if(current!==rrAutoCrossfadeLastTrack){rrAutoCrossfadeLastTrack=current;rrPreparedTrack=null;rrPreparedDeck=null;}
+ if(!rrPreparedTrack&&rrQueue.length){await rrPrepareNextDeck();return;}
+ if(!rrPreparedDeck||!rrPreparedTrack)return;
+ const remaining=rrActiveAudio.duration-rrActiveAudio.currentTime;
+ if(!Number.isFinite(remaining))return;
+ const fade=Math.max(0,rrTransitionSeconds);
+ if(remaining<=fade+0.15){
+  rrAutoCrossfadeBusy=true;
+  try{await rrCrossfadeToPrepared();rrAutoCrossfadeLastTrack=null;}
+  finally{rrAutoCrossfadeBusy=false;}
+ }
+}
+setInterval(()=>{rrAutoCrossfadeTick().catch(error=>{const status=$("dualDeckStatus");if(status)status.textContent="AUTO-CROSSFADE FEHLER · "+error.message;});},500);
+
 
 $("musicShuffle")?.addEventListener("click",()=>{for(let i=rrQueue.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[rrQueue[i],rrQueue[j]]=[rrQueue[j],rrQueue[i]];}rrWrite("rr_music_queue",rrQueue);renderMusic();});
 function rrCurrentShowBlock(){
