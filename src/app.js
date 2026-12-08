@@ -8,7 +8,7 @@ let selectedDate = todayISO();
 shows = shows.map(s => ({...s, date:s.date || selectedDate, duration:Number(s.duration||10)}));
 write("rr_shows",shows);
 let templates = read("rr_templates");
-function page(p){document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===p));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===p));render();if(p==="music")renderMusic();if(p==="livedesk")renderLiveDesk();if(p==="adplanner")renderAds();if(p==="teamdesk")loadTeamDesk();if(p==="radiostats")renderRadioStats();if(p==="station")refreshStation();if(p==="lautadmin")initLautAdmin();if(p==="production")renderProduction();if(p==="promo")renderPromos();if(p==="admin")loadAdminModule(activeAdminModule);if(p==="finance")loadFinance();if(p==="jingles"){renderBriefings();loadPrivateJingles();}}
+function page(p){document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===p));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===p));render();if(p==="music"){renderMusic();loadCloudTracks();}if(p==="livedesk")renderLiveDesk();if(p==="adplanner")renderAds();if(p==="teamdesk")loadTeamDesk();if(p==="radiostats")renderRadioStats();if(p==="station")refreshStation();if(p==="lautadmin")initLautAdmin();if(p==="production")renderProduction();if(p==="promo")renderPromos();if(p==="admin")loadAdminModule(activeAdminModule);if(p==="finance")loadFinance();if(p==="jingles"){renderBriefings();loadPrivateJingles();}}
 document.querySelectorAll(".nav").forEach(b=>b.onclick=()=>page(b.dataset.page));
 document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>page(b.dataset.go));
 function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
@@ -497,25 +497,62 @@ window.studioInfo?.getVersion?.().then(version=>{const el=$("appVersion");if(el)
 const rrRead=(key,fallback=[])=>{try{return JSON.parse(localStorage.getItem(key)||JSON.stringify(fallback));}catch{return fallback;}};
 const rrWrite=(key,value)=>localStorage.setItem(key,JSON.stringify(value));
 let rrTracks=rrRead("rr_music"),rrQueue=rrRead("rr_music_queue"),rrHistory=rrRead("rr_play_history"),rrCues=rrRead("rr_cues"),rrHotkeys=rrRead("rr_hotkeys"),rrAds=rrRead("rr_ad_campaigns");
-const rrAudio=$("studioAudio");let rrAudioUrls=new Map(),rrQueueIndex=0,rrCountdownTimer=null,rrCountdownEnd=0;
+const rrAudio=$("studioAudio");let rrAudioUrls=new Map(),rrQueueIndex=0,rrCountdownTimer=null,rrCountdownEnd=0,rrLastTrackIds=[];
+const rrCloudReady=()=>!!supabaseSession?.access_token;
+const rrAuthHeaders=()=>({apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:"Bearer "+supabaseSession.access_token});
+function rrCloudStatus(message,bad=false){const el=$("musicCloudStatus");if(el){el.textContent=message;el.style.color=bad?"#ff7777":"";}}
+async function rrCloudUploadTrack(track,file){
+ if(!rrCloudReady())throw new Error("Bitte anmelden, um die Cloud-Bibliothek zu nutzen.");
+ const safeName=file.name.replace(/[^a-zA-Z0-9._-]/g,"_"),path=supabaseSession.user.id+"/"+crypto.randomUUID()+"-"+safeName;
+ const upload=await fetch(SUPABASE_URL+"/storage/v1/object/rr-audio/"+path,{method:"POST",headers:{...rrAuthHeaders(),"Content-Type":file.type||"application/octet-stream","x-upsert":"false"},body:file});
+ if(!upload.ok)throw new Error("Audio-Upload fehlgeschlagen ("+upload.status+"): "+(await upload.text()).slice(0,240));
+ const payload={title:track.title,artist:track.artist,genre:track.genre,playlist:track.playlist,rotation:track.rotation,file_name:file.name,mime_type:file.type||"audio/mpeg",size_bytes:file.size,object_path:path,is_active:true};
+ const saved=await fetch(SUPABASE_URL+"/rest/v1/music_tracks",{method:"POST",headers:{...rrAuthHeaders(),"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify(payload)});
+ if(!saved.ok){await fetch(SUPABASE_URL+"/storage/v1/object/rr-audio/"+path,{method:"DELETE",headers:rrAuthHeaders()});throw new Error("Track-Metadaten konnten nicht gespeichert werden ("+saved.status+"): "+(await saved.text()).slice(0,240));}
+ return (await saved.json())[0];
+}
+async function loadCloudTracks(){
+ if(!rrCloudReady()){rrCloudStatus("OFFLINE · Lokale Musikbibliothek");return;}
+ try{const response=await fetch(SUPABASE_URL+"/rest/v1/music_tracks?select=*&is_active=eq.true&order=created_at.desc",{headers:rrAuthHeaders()});if(!response.ok)throw new Error((await response.text()).slice(0,220));const cloud=await response.json();const local=rrTracks.filter(t=>!t.cloudId);const merged=cloud.map(t=>({...t,cloudId:t.id,remote:true,fileData:null,mime:t.mime_type,fileName:t.file_name}));rrTracks=[...local,...merged];rrWrite("rr_music",rrTracks);renderMusic();rrCloudStatus("CLOUD SYNC AKTIV · "+cloud.length+" TRACKS AUS SUPABASE");}catch(e){rrCloudStatus("CLOUD SYNC FEHLER · "+e.message,true);}
+}
+async function rrTrackUrl(track){
+ if(track.cloudId){const r=await fetch(SUPABASE_URL+"/storage/v1/object/sign/rr-audio/"+track.object_path,{method:"POST",headers:{...rrAuthHeaders(),"Content-Type":"application/json"},body:JSON.stringify({expiresIn:3600})});if(!r.ok)throw new Error("Cloud-Audio nicht erreichbar ("+r.status+")");const data=await r.json();return SUPABASE_URL+"/storage/v1"+(data.signedURL||data.signedUrl);}
+ if(track.fileData){if(rrAudioUrls.has(track._index))URL.revokeObjectURL(rrAudioUrls.get(track._index));const raw=atob(track.fileData),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);const url=URL.createObjectURL(new Blob([bytes],{type:track.mime||"audio/mpeg"}));rrAudioUrls.set(track._index,url);return url;}
+ throw new Error("Audiodatei fehlt auf diesem PC. Bitte Cloud-Synchronisierung prüfen oder Datei neu importieren.");
+}
 function renderMusic(){
  const filter=$("musicFilter"),rotation=$("rotationFilter");if(!filter)return;
  const playlists=[...new Set(rrTracks.map(t=>t.playlist).filter(Boolean))];filter.innerHTML='<option value="">Alle Playlists</option>'+playlists.map(p=>'<option>'+esc(p)+'</option>').join("");
  const visible=rrTracks.map((t,i)=>({...t,_i:i})).filter(t=>(!filter.value||t.playlist===filter.value)&&(!rotation.value||t.rotation===rotation.value));
- $("musicList").innerHTML=visible.length?visible.map(t=>'<div class="item"><strong>'+esc(t.title)+' — '+esc(t.artist)+'</strong><small>'+esc(t.genre||"Ohne Genre")+' · '+esc(t.playlist||"Ohne Playlist")+' · '+esc(t.rotation)+'</small><div class="item-actions"><button class="mini" data-music-play="'+t._i+'">PLAY</button><button class="mini" data-music-queue="'+t._i+'">QUEUE</button><button class="danger-mini" data-music-delete="'+t._i+'">LÖSCHEN</button></div></div>').join(""):'<div class="empty">Noch keine Musik hinzugefügt.</div>';
+ $("musicList").innerHTML=visible.length?visible.map(t=>'<div class="item"><strong>'+esc(t.title)+' — '+esc(t.artist)+'</strong><small>'+esc(t.genre||"Ohne Genre")+' · '+esc(t.playlist||"Ohne Playlist")+' · '+esc(t.rotation)+' · '+(t.cloudId?"CLOUD":"LOKAL")+'</small><div class="item-actions"><button class="mini" data-music-play="'+t._i+'">PLAY</button><button class="mini" data-music-queue="'+t._i+'">QUEUE</button><button class="danger-mini" data-music-delete="'+t._i+'">LÖSCHEN</button></div></div>').join(""):'<div class="empty">Noch keine Musik hinzugefügt.</div>';
  $("musicQueue").innerHTML=rrQueue.length?rrQueue.map((idx,n)=>{const t=rrTracks[idx];return t?'<div class="item"><strong>'+(n+1)+'. '+esc(t.title)+'</strong><small>'+esc(t.artist)+'</small></div>':""}).join(""):'<div class="empty">Queue ist leer.</div>';
  $("musicList").querySelectorAll("[data-music-play]").forEach(b=>b.onclick=()=>playTrack(Number(b.dataset.musicPlay)));
  $("musicList").querySelectorAll("[data-music-queue]").forEach(b=>b.onclick=()=>{rrQueue.push(Number(b.dataset.musicQueue));rrWrite("rr_music_queue",rrQueue);renderMusic();});
- $("musicList").querySelectorAll("[data-music-delete]").forEach(b=>b.onclick=()=>{const n=Number(b.dataset.musicDelete);if(confirm("Track aus der lokalen Bibliothek entfernen?")){rrTracks.splice(n,1);rrWrite("rr_music",rrTracks);renderMusic();}});
+ $("musicList").querySelectorAll("[data-music-delete]").forEach(b=>b.onclick=async()=>{const n=Number(b.dataset.musicDelete),t=rrTracks[n];if(!confirm("Track aus der Bibliothek entfernen?"))return;try{if(t.cloudId){const r=await fetch(SUPABASE_URL+"/rest/v1/music_tracks?id=eq."+encodeURIComponent(t.cloudId),{method:"DELETE",headers:rrAuthHeaders()});if(!r.ok)throw new Error("Cloud-Löschung nicht erlaubt");}rrTracks.splice(n,1);rrWrite("rr_music",rrTracks);rrQueue=rrQueue.filter(x=>x!==n).map(x=>x>n?x-1:x);rrWrite("rr_music_queue",rrQueue);renderMusic();}catch(e){alert(e.message);}});
 }
-function playTrack(index){const t=rrTracks[index];if(!t)return;if(!t.fileData){$("musicNowPlaying").textContent="DATEI NICHT VERFÜGBAR · Bitte Audiodatei erneut importieren.";return;}if(rrAudioUrls.has(index))URL.revokeObjectURL(rrAudioUrls.get(index));const url=URL.createObjectURL(new Blob([Uint8Array.from(atob(t.fileData),c=>c.charCodeAt(0))],{type:t.mime||"audio/mpeg"}));rrAudioUrls.set(index,url);rrAudio.src=url;rrAudio.play().then(()=>{$("musicNowPlaying").textContent="NOW PLAYING · "+t.title+" — "+t.artist;rrHistory.unshift({title:t.title,artist:t.artist,playedAt:new Date().toISOString(),source:"Manual Playout"});rrHistory=rrHistory.slice(0,500);rrWrite("rr_play_history",rrHistory);}).catch(e=>$("musicNowPlaying").textContent="WIEDERGABE NICHT GESTARTET · "+e.message);}
-$("musicForm")?.addEventListener("submit",async e=>{e.preventDefault();const f=$("musicFile").files[0];if(!f)return;if(f.size>15*1024*1024){alert("Datei ist größer als 15 MB. Bitte größere Dateien über einen späteren Storage-Upload verwalten.");return;}const bytes=new Uint8Array(await f.arrayBuffer());let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));rrTracks.push({title:$("musicTitle").value.trim(),artist:$("musicArtist").value.trim(),genre:$("musicGenre").value,playlist:$("musicPlaylist").value.trim(),rotation:$("musicRotation").value,fileName:f.name,mime:f.type,fileData:btoa(binary),addedAt:new Date().toISOString()});rrWrite("rr_music",rrTracks);e.target.reset();renderMusic();});
+async function playTrack(index){
+ const t=rrTracks[index];if(!t)return;
+ try{const url=await rrTrackUrl({...t,_index:index});rrAudio.src=url;await rrAudio.play();$("musicNowPlaying").textContent="ON AIR · "+t.title+" — "+t.artist;
+ const event={track_id:t.cloudId||null,title:t.title,artist:t.artist,played_at:new Date().toISOString(),source:"Studio Playout"};
+ rrHistory.unshift({title:t.title,artist:t.artist,playedAt:event.played_at,source:event.source});rrHistory=rrHistory.slice(0,500);rrWrite("rr_play_history",rrHistory);
+ if(rrCloudReady())fetch(SUPABASE_URL+"/rest/v1/play_events",{method:"POST",headers:{...rrAuthHeaders(),"Content-Type":"application/json"},body:JSON.stringify(event)}).catch(()=>{});
+ }catch(e){$("musicNowPlaying").textContent="PLAYOUT FEHLER · "+e.message;}
+}
+$("musicForm")?.addEventListener("submit",async e=>{e.preventDefault();const f=$("musicFile").files[0];if(!f)return;if(f.size>100*1024*1024){alert("Datei ist größer als 100 MB.");return;}const track={title:$("musicTitle").value.trim(),artist:$("musicArtist").value.trim(),genre:$("musicGenre").value,playlist:$("musicPlaylist").value.trim(),rotation:$("musicRotation").value,fileName:f.name,mime:f.type,addedAt:new Date().toISOString()};const bytes=new Uint8Array(await f.arrayBuffer());let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));track.fileData=btoa(binary);rrTracks.unshift(track);rrWrite("rr_music",rrTracks);e.target.reset();renderMusic();if(rrCloudReady()){rrCloudStatus("AUDIODATEI WIRD IN DIE PRIVATE CLOUD HOCHGELADEN …");try{const cloud=await rrCloudUploadTrack(track,f);track.cloudId=cloud.id;track.object_path=cloud.object_path;track.remote=true;delete track.fileData;rrWrite("rr_music",rrTracks);rrCloudStatus("CLOUD UPLOAD ERFOLGREICH · "+track.title);renderMusic();}catch(err){rrCloudStatus("LOKAL GESPEICHERT · CLOUD-UPLOAD FEHLER: "+err.message,true);}}else rrCloudStatus("LOKAL GESPEICHERT · Für Cloud-Sync anmelden.");});
 $("musicFilter")?.addEventListener("change",renderMusic);$("rotationFilter")?.addEventListener("change",renderMusic);
 $("musicPlay")?.addEventListener("click",()=>{if(rrQueue.length){rrQueueIndex=0;playTrack(rrQueue[rrQueueIndex]);}else if(rrTracks.length)playTrack(0);else $("musicNowPlaying").textContent="ZUERST Tracks importieren.";});
 $("musicPause")?.addEventListener("click",()=>rrAudio?.pause());
-$("musicNext")?.addEventListener("click",()=>{if(!rrQueue.length){$("musicNowPlaying").textContent="QUEUE IST LEER";return;}rrQueueIndex=(rrQueueIndex+1)%rrQueue.length;playTrack(rrQueue[rrQueueIndex]);});
+$("musicNext")?.addEventListener("click",()=>rrPlayNext());
 $("musicShuffle")?.addEventListener("click",()=>{for(let i=rrQueue.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[rrQueue[i],rrQueue[j]]=[rrQueue[j],rrQueue[i]];}rrWrite("rr_music_queue",rrQueue);renderMusic();});
-rrAudio?.addEventListener("ended",()=>{if(rrQueue.length){rrQueueIndex=(rrQueueIndex+1)%rrQueue.length;playTrack(rrQueue[rrQueueIndex]);}});
+function rrPlayNext(){
+ if(rrQueue.length){const idx=rrQueue.shift();rrWrite("rr_music_queue",rrQueue);renderMusic();playTrack(idx);return;}
+ const eligible=rrTracks.map((t,i)=>({...t,index:i})).filter(t=>t.rotation!=="library"&&!rrLastTrackIds.includes(t.cloudId||t.index));
+ if(!eligible.length){rrLastTrackIds=[];const fallback=rrTracks.map((t,i)=>({...t,index:i})).filter(t=>t.rotation!=="library");if(!fallback.length){$("musicNowPlaying").textContent="AUTO-ROTATION · KEINE TRACKS FREIGEGEBEN";return;}eligible.push(...fallback);}
+ const rank={power:5,A:4,B:3,C:2,recurrent:1};const pool=eligible.filter(t=>(rank[t.rotation]||1)>0);const max=Math.max(...pool.map(t=>rank[t.rotation]||1));const weighted=pool.filter(t=>(rank[t.rotation]||1)===max);const pick=weighted[Math.floor(Math.random()*weighted.length)];rrLastTrackIds.push(pick.cloudId||pick.index);if(rrLastTrackIds.length>Math.min(5,rrTracks.length-1))rrLastTrackIds.shift();playTrack(pick.index);
+}
+rrAudio?.addEventListener("ended",()=>rrPlayNext());
+rrAudio?.addEventListener("error",()=>{if(rrAudio.src)$("musicNowPlaying").textContent="AUDIO-DEKODIERFEHLER · Datei/Format prüfen.";});
+$("musicCloudRefresh")?.addEventListener("click",loadCloudTracks);
 function renderLiveDesk(){const now=new Date();$("studioClock").textContent=now.toLocaleTimeString("de-DE");$("studioDate").textContent=now.toLocaleDateString("de-DE",{weekday:"long",year:"numeric",month:"long",day:"numeric"});$("cueList").innerHTML=rrCues.length?rrCues.map((c,i)=>'<div class="item"><strong>'+esc(c.text)+'</strong><small>'+esc(c.type)+' · '+esc(c.time||"ohne Zeitmarke")+'</small><div class="item-actions"><button class="danger-mini" data-cue-delete="'+i+'">ENTFERNEN</button></div></div>').join(""):'<div class="empty">Noch keine Show-Notizen.</div>';document.querySelectorAll("[data-cue-delete]").forEach(b=>b.onclick=()=>{rrCues.splice(Number(b.dataset.cueDelete),1);rrWrite("rr_cues",rrCues);renderLiveDesk();});$("hotkeyList").innerHTML=rrHotkeys.map(h=>'<div class="item"><strong>KEY '+esc(h.key)+' · '+esc(h.label||h.fileName)+'</strong><small>'+esc(h.fileName)+'</small></div>').join("")||'<div class="empty">Keine Jingle-Hotkeys belegt.</div>';}
 $("cueForm")?.addEventListener("submit",e=>{e.preventDefault();rrCues.unshift({text:$("cueText").value,time:$("cueTime").value,type:$("cueType").value,createdAt:new Date().toISOString()});rrWrite("rr_cues",rrCues);e.target.reset();renderLiveDesk();});
 $("hotkeyForm")?.addEventListener("submit",async e=>{e.preventDefault();const f=$("hotkeyFile").files[0];if(!f)return;if(f.size>8*1024*1024){alert("Jingle-Datei maximal 8 MB.");return;}const bytes=new Uint8Array(await f.arrayBuffer());let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));const key=$("hotkeyKey").value;rrHotkeys=rrHotkeys.filter(h=>h.key!==key);rrHotkeys.push({key,label:$("hotkeyLabel").value,fileName:f.name,mime:f.type,fileData:btoa(binary)});rrWrite("rr_hotkeys",rrHotkeys);e.target.reset();renderLiveDesk();});
@@ -534,6 +571,8 @@ render();
 refreshStation();
 renderProduction();
 renderPromos();
+renderMusic();
+if(supabaseSession?.access_token)loadCloudTracks();
 // Automatische Blockreihung: behält die Reihenfolge der Einträge und setzt sie lückenlos ab 18:00.
 
 $("exportPlan")?.addEventListener("click",()=>{const blob=new Blob([JSON.stringify({name:"Reckless Records Mix-Kat",exported:new Date().toISOString(),date:selectedDate,blocks:blocksForDay()},null,2)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="reckless-sendeplan.json";a.click();URL.revokeObjectURL(a.href);});
