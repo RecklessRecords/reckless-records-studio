@@ -5,7 +5,7 @@ let shows = read("rr_shows"), articles = read("rr_articles");
 const todayISO = () => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
 let selectedDate = todayISO();
 shows = shows.map(s => ({...s, date:s.date || selectedDate, duration:Number(s.duration||10)}));
-write("rr_shows",shows);syncCloudShows();
+write("rr_shows",shows);
 let templates = read("rr_templates");
 function page(p){document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===p));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===p));render();if(p==="music"){renderMusic();loadCloudTracks();}if(p==="livedesk")renderLiveDesk();if(p==="adplanner")renderAds();if(p==="teamdesk")loadTeamDesk();if(p==="radiostats")renderRadioStats();if(p==="station")refreshStation();if(p==="lautadmin")initLautAdmin();if(p==="production")renderProduction();if(p==="promo")renderPromos();if(p==="admin")loadAdminModule(activeAdminModule);if(p==="finance")loadFinance();if(p==="jingles"){renderBriefings();loadPrivateJingles();}}
 document.querySelectorAll(".nav").forEach(b=>b.onclick=()=>page(b.dataset.page));
@@ -608,8 +608,8 @@ async function rrTrackUrl(track){
 }
 function renderMusic(){
  const filter=$("musicFilter"),rotation=$("rotationFilter");if(!filter)return;
- const playlists=[...new Set(rrTracks.map(t=>t.playlist).filter(Boolean))];filter.innerHTML='<option value="">Alle Playlists</option>'+playlists.map(p=>'<option>'+esc(p)+'</option>').join("");
- const visible=rrTracks.map((t,i)=>({...t,_i:i})).filter(t=>(!filter.value||t.playlist===filter.value)&&(!rotation.value||t.rotation===rotation.value));
+ const search=$("musicSearch"),term=(search?.value||"").trim().toLowerCase();const playlists=[...new Set(rrTracks.map(t=>t.playlist).filter(Boolean))];filter.innerHTML='<option value="">Alle Playlists</option>'+playlists.map(p=>'<option>'+esc(p)+'</option>').join("");
+ const visible=rrTracks.map((t,i)=>({...t,_i:i})).filter(t=>(!filter.value||t.playlist===filter.value)&&(!rotation.value||t.rotation===rotation.value)&&(!term||(t.title+" "+t.artist+" "+t.genre+" "+t.playlist).toLowerCase().includes(term)));
  $("musicList").innerHTML=visible.length?visible.map(t=>'<div class="item"><strong>'+esc(t.title)+' — '+esc(t.artist)+'</strong><small>'+esc(t.genre||"Ohne Genre")+' · '+esc(t.playlist||"Ohne Playlist")+' · '+esc(t.rotation)+' · '+(t.cloudId?"CLOUD":"LOKAL")+'</small><div class="item-actions"><button class="mini" data-music-play="'+t._i+'">PLAY</button><button class="mini" data-music-queue="'+t._i+'">QUEUE</button><button class="danger-mini" data-music-delete="'+t._i+'">LÖSCHEN</button></div></div>').join(""):'<div class="empty">Noch keine Musik hinzugefügt.</div>';
  $("musicQueue").innerHTML=rrQueue.length?rrQueue.map((idx,n)=>{const t=rrTracks[idx];return t?'<div class="item queue-row" draggable="true" data-queue-row="'+n+'"><span class="drag-handle">☰</span><strong>'+(n+1)+'. '+esc(t.title)+'</strong><small>'+esc(t.artist)+'</small><div class="item-actions"><button class="mini" data-queue-up="'+n+'" '+(n===0?'disabled':'')+'>↑</button><button class="mini" data-queue-down="'+n+'" '+(n===rrQueue.length-1?'disabled':'')+'>↓</button><button class="danger-mini" data-queue-remove="'+n+'">×</button></div></div>':""}).join(""):'<div class="empty">Queue ist leer.</div>';
  $("musicQueue").querySelectorAll("[data-queue-up],[data-queue-down]").forEach(b=>b.onclick=()=>{const i=Number(b.dataset.queueUp??b.dataset.queueDown),j=i+(b.dataset.queueUp!==undefined?-1:1);if(j<0||j>=rrQueue.length)return;[rrQueue[i],rrQueue[j]]=[rrQueue[j],rrQueue[i]];rrWrite("rr_music_queue",rrQueue);renderMusic();});
@@ -657,6 +657,7 @@ function rrPlayNext(){
 }
 rrAudio?.addEventListener("ended",()=>rrPlayNext());
 rrAudio?.addEventListener("error",()=>{if(rrAudio.src)$("musicNowPlaying").textContent="AUDIO-DEKODIERFEHLER · Datei/Format prüfen.";});
+$("musicSearch")?.addEventListener("input",renderMusic);
 $("musicCloudRefresh")?.addEventListener("click",loadCloudTracks);
 function renderLiveDesk(){const now=new Date();$("studioClock").textContent=now.toLocaleTimeString("de-DE");$("studioDate").textContent=now.toLocaleDateString("de-DE",{weekday:"long",year:"numeric",month:"long",day:"numeric"});$("cueList").innerHTML=rrCues.length?rrCues.map((c,i)=>'<div class="item"><strong>'+esc(c.text)+'</strong><small>'+esc(c.type)+' · '+esc(c.time||"ohne Zeitmarke")+'</small><div class="item-actions"><button class="danger-mini" data-cue-delete="'+i+'">ENTFERNEN</button></div></div>').join(""):'<div class="empty">Noch keine Show-Notizen.</div>';document.querySelectorAll("[data-cue-delete]").forEach(b=>b.onclick=()=>{rrCues.splice(Number(b.dataset.cueDelete),1);rrWrite("rr_cues",rrCues);renderLiveDesk();});$("hotkeyList").innerHTML=rrHotkeys.map(h=>'<div class="item"><strong>KEY '+esc(h.key)+' · '+esc(h.label||h.fileName)+'</strong><small>'+esc(h.fileName)+'</small></div>').join("")||'<div class="empty">Keine Jingle-Hotkeys belegt.</div>';}
 $("cueForm")?.addEventListener("submit",e=>{e.preventDefault();rrCues.unshift({text:$("cueText").value,time:$("cueTime").value,type:$("cueType").value,createdAt:new Date().toISOString()});rrWrite("rr_cues",rrCues);e.target.reset();renderLiveDesk();});
