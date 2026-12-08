@@ -538,18 +538,18 @@ function drawTimeline(){
  $("planDate").value=selectedDate;
  hours.innerHTML=Array.from({length:17},(_,i)=>`<span>${String(i+8).padStart(2,"0")}:00</span>`).join("");
  const blocks=$("timelineBlocks"),day=blocksForDay();
- const colors={Song:"song",Moderation:"moderation",Werbung:"werbung",News:"news",Traffic:"traffic",Interview:"interview"};
+ const colors={Song:"song",Moderation:"moderation",Werbung:"werbung",News:"news",Traffic:"traffic",Interview:"interview",Intro:"intro",Custom:"custom",Artikel:"artikel"};
  blocks.innerHTML=day.map((s,row)=>{const mins=minutesOf(s)-480,left=Math.max(0,Math.min(100,mins/960*100)),width=Math.max(2,Number(s.duration||10)/960*100),top=8+row*48;return `<button type="button" draggable="true" class="time-block ${colors[s.type]||"song"}" data-block="${s._index}" style="left:${left}%;width:${width}%;top:${top}px" title="Ziehen zum Verschieben · Anklicken zum Bearbeiten"><span><b>${esc(s.title)}</b> · ${esc(s.time)} · ${Number(s.duration||10)} min${s.host?" · "+esc(s.host):""}</span><i class="resize-handle" title="Dauer ziehen"></i></button>`}).join("");
   if(!day.length)blocks.innerHTML='<div class="timeline-empty-hint"><b>NOCH KEINE PROGRAMMBLÖCKE</b><span>Links einen Block anlegen, einen Typ hierher ziehen oder direkt in die Zeitachse klicken.</span></div>';
  blocks.style.height=Math.max(620,day.length*48+60)+"px";
  $("timelineSummary").textContent=day.length+" PROGRAMMBLÖCKE · "+new Date(selectedDate+"T12:00:00").toLocaleDateString("de-DE");
- $("blockStats").innerHTML=["Song","Moderation","Werbung","News","Traffic","Interview"].map(t=>`<div class="statline"><span>${t}</span><b>${day.filter(x=>x.type===t).length}</b></div>`).join("");
+ $("blockStats").innerHTML=["Song","Moderation","Werbung","News","Traffic","Interview","Intro","Custom","Artikel"].map(t=>`<div class="statline"><span>${t}</span><b>${day.filter(x=>x.type===t).length}</b></div>`).join("");
  const detail=(index)=>{
   const s=shows[index];if(!s)return;
   blocks.querySelectorAll(".time-block").forEach(x=>x.classList.toggle("selected",Number(x.dataset.block)===index));
   $("blockDetails").innerHTML=`<div class="detail-label">BLOCK BEARBEITEN</div>
   <label>TITEL<input id="editShowTitle" value="${esc(s.title)}"></label>
-  <label>TYP<select id="editShowType">${["Moderation","Song","Werbung","News","Traffic","Interview"].map(t=>`<option ${s.type===t?"selected":""}>${t}</option>`).join("")}</select></label>
+  <label>TYP<select id="editShowType">${["Moderation","Song","Werbung","News","Traffic","Interview","Intro","Custom","Artikel"].map(t=>`<option ${s.type===t?"selected":""}>${t}</option>`).join("")}</select></label>
   <div class="two"><label>DATUM<input id="editShowDate" type="date" value="${esc(s.date)}"></label><label>START<input id="editShowTime" type="time" value="${esc(s.time)}"></label></div>
   <label>DAUER<select id="editShowDuration">${[5,10,15,20,30,45,60,90,120,180,240].map(n=>`<option value="${n}" ${Number(s.duration||10)===n?"selected":""}>${n} Minuten</option>`).join("")}</select></label>
   <label>MODERATOR / NOTIZ<input id="editShowHost" value="${esc(s.host||"")}"></label>
