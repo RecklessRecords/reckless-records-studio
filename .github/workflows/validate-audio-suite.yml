@@ -6,6 +6,7 @@ on:
       - "feature/audio-production-suite-*"
       - "feature/ai-jingle-studio-*"
       - "feature/broadcast-automation-*"
+      - "feature/show-planner-*"
       - "feature/studio-library-team-*"
     paths:
       - "src/**"
