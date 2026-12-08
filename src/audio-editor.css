@@ -17,7 +17,7 @@
 .aep-timeline-content{min-width:960px}.aep-ruler-row{display:flex;position:sticky;top:0;z-index:5;height:34px;background:#141014;border-bottom:1px solid #473128}
 .aep-track-gutter{width:var(--aep-track-gutter);min-width:var(--aep-track-gutter);padding:10px 12px;background:#111014;border-right:1px solid #3b2b26;color:#9c8b83;font-size:8px;letter-spacing:1px}
 .aep-ruler{height:34px;position:relative;flex:1;background:repeating-linear-gradient(90deg,transparent 0,transparent calc(5 * var(--aep-second,48px) - 1px),#ffffff0d calc(5 * var(--aep-second,48px) - 1px),#ffffff0d calc(5 * var(--aep-second,48px)))}
-.aep-ruler-mark{position:absolute;top:9px;transform:translateX(-1px);font:9px monospace;color:#bd9a82;border-left:1px solid #76513e;padding-left:4px;height:24px;white-space:nowrap}
+.aep-ruler{cursor:crosshair}.aep-ruler-mark{position:absolute;pointer-events:none;top:9px;transform:translateX(-1px);font:9px monospace;color:#bd9a82;border-left:1px solid #76513e;padding-left:4px;height:24px;white-space:nowrap}
 .aep-track{display:grid;grid-template-columns:1fr;position:relative;border-bottom:1px solid #322621;background:#111014}
 .aep-track.is-drop-target{outline:1px dashed #ff8b43;outline-offset:-2px}
 .aep-track-title{display:flex;align-items:center;gap:8px;min-width:0}.aep-track-title b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#f0e5df;font-size:10px}.aep-track-number{color:#ff873b;font:800 12px monospace}
@@ -38,3 +38,5 @@
 @media(min-width:1000px){.aep-track{grid-template-columns:var(--aep-track-gutter) 1fr}.aep-track-gutter{grid-row:1/3}.aep-track-lane{grid-column:2}.aep-track-edit{grid-column:2}}
 @media(max-width:1100px){.aep-projectbar{grid-template-columns:1fr 1fr}.aep-track-edit{grid-template-columns:repeat(3,minmax(90px,1fr))}.aep-export-panel{grid-template-columns:1fr 1fr}.aep-export-actions{grid-column:1/-1}}
 @media(max-width:760px){.aep-projectbar{grid-template-columns:1fr}.aep-load-project{align-items:end}.aep-transport{grid-template-columns:1fr}.aep-transport .statusline{grid-column:1}.aep-importbar{align-items:stretch}.aep-library-import{min-width:100%}.aep-track-edit{grid-template-columns:repeat(2,minmax(85px,1fr))}.aep-timeline-footer{align-items:flex-start;flex-direction:column}.aep-export-panel{grid-template-columns:1fr}.aep-export-actions{grid-column:auto}.aep-timeline-heading{align-items:flex-start;flex-direction:column}}
+
+.aep-track-buttons .mini{padding:5px 7px;font-size:8px}.aep-track-buttons{flex-wrap:wrap}
