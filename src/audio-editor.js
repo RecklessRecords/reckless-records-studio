@@ -21,6 +21,8 @@ let pixelsPerSecond = DEFAULT_ZOOM;
 let isPlaying = false;
 let lastMixBlob = null;
 let draggedTrackId = null;
+let autosaveTimer = null;
+const AUTOSAVE_DELAY_MS = 1200;
 
 function status(message, bad = false) {
   const el = $('aepStatus');
@@ -126,6 +128,7 @@ function createTrack(name, blob, buffer, extra = {}) {
 async function importFiles(fileList) {
   const files = Array.from(fileList || []);
   if (!files.length) return;
+  if (isPlaying) stopPlayback(false);
   let added = 0;
   for (const file of files) {
     try {
@@ -143,7 +146,7 @@ async function importFiles(fileList) {
     }
   }
   render();
-  if (added) status(added + ' TRACK(S) IMPORTIERT · Projekte lokal speichern, um fortzufahren.');
+  if (added) { status(added + ' TRACK(S) IMPORTIERT · Projekt wird automatisch lokal gesichert.'); scheduleProjectAutosave(); }
 }
 
 async function loadLibraryOptions() {
@@ -174,6 +177,7 @@ async function importLibraryTrack() {
   const bridge = window.recklessAudioLibrary;
   if (!bridge?.getBlob) { status('MUSIKBIBLIOTHEK NICHT VERFÜGBAR.', true); return; }
   try {
+    if (isPlaying) stopPlayback(false);
     status('LADE TRACK AUS DER PRIVATEN MUSIKBIBLIOTHEK …');
     const blob = await bridge.getBlob(id);
     const buffer = await decodeBlob(blob);
@@ -182,6 +186,7 @@ async function importLibraryTrack() {
     tracks.push(await createTrack(label, blob, buffer));
     render();
     status('TRACK AUS MUSIKBIBLIOTHEK ÜBERNOMMEN · ' + label);
+    scheduleProjectAutosave();
   } catch (error) {
     status('BIBLIOTHEK-IMPORT FEHLGESCHLAGEN · ' + error.message, true);
   }
@@ -300,6 +305,7 @@ function bindTrackEvents() {
     button.addEventListener('click', () => {
       const track = tracks.find((item) => item.id === button.dataset.id);
       if (!track) return;
+      if (isPlaying) stopPlayback(false);
       if (button.dataset.action === 'remove') {
         stopPlayback();
         tracks = tracks.filter((item) => item.id !== track.id);
@@ -326,9 +332,11 @@ function bindTrackEvents() {
         tracks.splice(tracks.indexOf(track) + 1, 0, rightClip);
         render();
         status('CLIP GETEILT · ' + track.name + ' bei ' + formatTime(playhead));
+        scheduleProjectAutosave();
         return;
       }
       render();
+      scheduleProjectAutosave();
     });
   });
 
@@ -339,12 +347,14 @@ function bindTrackEvents() {
       const field = input.dataset.field;
       let value = Number(input.value);
       if (!Number.isFinite(value)) return;
+      if (isPlaying) stopPlayback(false);
       if (field === 'offset') value = Math.max(0, Math.min(900, value));
       if (field === 'trimStart') value = Math.max(0, Math.min(track.trimEnd - 0.05, value));
       if (field === 'trimEnd') value = Math.max(track.trimStart + 0.05, Math.min(track.duration, value));
       if (field === 'gain') value = Math.max(0, Math.min(2, value));
       if (field === 'fadeIn' || field === 'fadeOut') value = Math.max(0, Math.min(30, value));
       track[field] = value;
+      scheduleProjectAutosave();
       if (input.type === 'range') {
         const output = input.parentElement.querySelector('output');
         if (output) output.value = Math.round(value * 100) + '%';
@@ -355,7 +365,9 @@ function bindTrackEvents() {
     if (input.type === 'range') input.addEventListener('input', () => {
       const track = tracks.find((item) => item.id === input.dataset.id);
       if (!track) return;
+      if (isPlaying) stopPlayback(false);
       track.gain = Math.max(0, Math.min(2, Number(input.value)));
+      scheduleProjectAutosave();
       const output = input.parentElement.querySelector('output');
       if (output) output.value = Math.round(track.gain * 100) + '%';
     });
@@ -370,6 +382,7 @@ function bindTrackEvents() {
       event.preventDefault();
       const track = tracks.find((item) => item.id === clip.dataset.clipId);
       if (!track) return;
+      if (isPlaying) stopPlayback(false);
       startX = event.clientX;
       startOffset = track.offset;
       moved = false;
@@ -389,6 +402,7 @@ function bindTrackEvents() {
         if (moved) {
           $('aepDuration').textContent = formatTime(projectDuration());
           status('CLIP VERSCHOBEN · ' + track.name);
+          scheduleProjectAutosave();
         }
       };
       clip.addEventListener('pointermove', move);
@@ -412,9 +426,11 @@ function bindTrackEvents() {
       const from = tracks.findIndex((item) => item.id === draggedTrackId);
       const to = tracks.findIndex((item) => item.id === targetId);
       if (from >= 0 && to >= 0 && from !== to) {
+        if (isPlaying) stopPlayback(false);
         const [item] = tracks.splice(from, 1);
         tracks.splice(to, 0, item);
         render();
+        scheduleProjectAutosave();
       }
       draggedTrackId = null;
     });
@@ -645,7 +661,24 @@ async function refreshProjectOptions() {
   ).join('');
 }
 
-async function saveProject() {
+function scheduleProjectAutosave() {
+  if (!tracks.length && !currentProjectId) return;
+  if (autosaveTimer) clearTimeout(autosaveTimer);
+  autosaveTimer = setTimeout(async () => {
+    autosaveTimer = null;
+    try {
+      await saveProject(true);
+    } catch (error) {
+      status('AUTOSAVE FEHLGESCHLAGEN · ' + error.message, true);
+    }
+  }, AUTOSAVE_DELAY_MS);
+}
+
+async function saveProject(autosave = false) {
+  if (autosaveTimer) {
+    clearTimeout(autosaveTimer);
+    autosaveTimer = null;
+  }
   const name = $('aepProjectName').value.trim() || 'Unbenannte Produktion';
   const id = currentProjectId || crypto.randomUUID();
   const metadata = tracks.map(({buffer, ...track}) => track);
@@ -653,10 +686,11 @@ async function saveProject() {
   currentProjectId = id;
   await refreshProjectOptions();
   $('aepProjectSelect').value = id;
-  status('PROJEKT GESPEICHERT · ' + name + ' · ' + tracks.length + ' SPUREN');
+  status((autosave ? 'AUTOSAVE ABGESCHLOSSEN' : 'PROJEKT GESPEICHERT') + ' · ' + name + ' · ' + tracks.length + ' SPUREN');
 }
 
 async function loadProject() {
+  if (autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = null; }
   const id = $('aepProjectSelect').value;
   if (!id) { status('BITTE EIN GESPEICHERTES PROJEKT AUSWÄHLEN.', true); return; }
   stopPlayback(true);
@@ -682,6 +716,7 @@ async function loadProject() {
 }
 
 function newProject() {
+  if (autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = null; }
   if (tracks.length && !confirm('Neues Projekt starten? Bitte vorher speichern. Das aktuelle Projekt bleibt gespeichert, wenn es bereits gesichert wurde.')) return;
   stopPlayback(true);
   tracks = [];
@@ -709,6 +744,7 @@ function init() {
   });
   $('aepLoadProject').addEventListener('click', loadProject);
   $('aepNewProject').addEventListener('click', newProject);
+  $('aepProjectName').addEventListener('input', scheduleProjectAutosave);
   $('aepPlay').addEventListener('click', play);
   $('aepPause').addEventListener('click', pausePlayback);
   $('aepStop').addEventListener('click', () => { stopPlayback(true); status('STOP · Abspielposition zurückgesetzt.'); });
@@ -740,6 +776,7 @@ function init() {
     stopPlayback(true);
     tracks = [];
     render();
+    scheduleProjectAutosave();
     status('ALLE SPUREN AUS DEM PROJEKT ENTFERNT.');
   });
   $('aepExportWav').addEventListener('click', () => exportWav(false));
