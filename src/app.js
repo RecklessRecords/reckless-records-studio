@@ -5,7 +5,7 @@ let shows = read("rr_shows"), articles = read("rr_articles");
 const todayISO = () => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
 let selectedDate = todayISO();
 shows = shows.map(s => ({...s, date:s.date || selectedDate, duration:Number(s.duration||10)}));
-write("rr_shows",shows);
+write("rr_shows",shows);syncCloudShows();
 let templates = read("rr_templates");
 function page(p){document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===p));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===p));render();if(p==="music"){renderMusic();loadCloudTracks();}if(p==="livedesk")renderLiveDesk();if(p==="adplanner")renderAds();if(p==="teamdesk")loadTeamDesk();if(p==="radiostats")renderRadioStats();if(p==="station")refreshStation();if(p==="lautadmin")initLautAdmin();if(p==="production")renderProduction();if(p==="promo")renderPromos();if(p==="admin")loadAdminModule(activeAdminModule);if(p==="finance")loadFinance();if(p==="jingles"){renderBriefings();loadPrivateJingles();}}
 document.querySelectorAll(".nav").forEach(b=>b.onclick=()=>page(b.dataset.page));
@@ -36,6 +36,24 @@ async function supabaseRequest(path, options={}){
   if(!response.ok)throw new Error(data.msg||data.message||data.error_description||data.error||"Supabase-Anfrage fehlgeschlagen ("+response.status+")");
   return data;
 }
+
+async function syncCloudShows(){
+ if(!supabaseSession?.access_token)return;
+ try{
+  const local=JSON.parse(localStorage.getItem("rr_shows")||"[]"),now=new Date().toISOString();
+  local.forEach(s=>{if(!s.id)s.id=crypto.randomUUID();if(!s.updatedAt)s.updatedAt=s.saved?new Date(s.saved).toISOString():now;});
+  localStorage.setItem("rr_shows",JSON.stringify(local));
+  const payload=local.map(s=>({id:s.id,title:s.title,show_date:s.date,start_time:s.time,duration_minutes:Number(s.duration||10),host:s.host||null,show_type:s.type||null,notes:s.notes||null,created_by:s.created_by||supabaseSession.user?.id,updated_at:s.updatedAt,is_deleted:!!s.isDeleted}));
+  if(payload.length)await supabaseRequest("/rest/v1/shows?on_conflict=id",{method:"POST",headers:{Authorization:"Bearer "+supabaseSession.access_token,Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(payload)});
+  const remote=await supabaseRequest("/rest/v1/shows?select=id,title,show_date,start_time,duration_minutes,host,show_type,notes,created_by,updated_at,is_deleted&order=show_date.asc",{headers:{Authorization:"Bearer "+supabaseSession.access_token}});
+  const map=new Map(local.map(s=>[s.id,s]));
+  for(const row of remote){const old=map.get(row.id),stamp=Date.parse(row.updated_at||0),localStamp=Date.parse(old?.updatedAt||0);if(!old||stamp>localStamp){map.set(row.id,{id:row.id,title:row.title,date:row.show_date,time:String(row.start_time).slice(0,5),duration:Number(row.duration_minutes||10),host:row.host||"",type:row.show_type||"Moderation",notes:row.notes||"",created_by:row.created_by,updatedAt:row.updated_at,isDeleted:!!row.is_deleted,saved:Date.parse(row.updated_at||now)});}}
+  shows=[...map.values()].filter(s=>!s.isDeleted);write("rr_shows",shows);render();
+ }catch(e){console.warn("Cloud-Sendeplan nicht synchronisiert:",e.message);}
+}
+async function saveShowsCloud(){
+ const now=new Date().toISOString();shows.forEach(s=>{if(!s.id)s.id=crypto.randomUUID();s.updatedAt=now;});write("rr_shows",shows);await syncCloudShows();
+}
 async function loadProfile(user, token){
   const rows=await supabaseRequest("/rest/v1/profiles?id=eq."+encodeURIComponent(user.id)+"&select=email,display_name,role",{headers:{Authorization:"Bearer "+token}});
   currentProfile=rows?.[0]||{role:"viewer",email:user.email};
@@ -51,7 +69,7 @@ $("loginForm").onsubmit=async e=>{
     supabaseSession=result;
     localStorage.setItem("rr_supabase_session",JSON.stringify(result));
     const profile=await loadProfile(result.user,result.access_token);
-    revealWorkspace(result.user,profile);$("loginPassword").value="";loadCloudTracks();
+    revealWorkspace(result.user,profile);$("loginPassword").value="";loadCloudTracks();syncCloudShows();
     setLoginStatus("MIT SUPABASE VERBUNDEN · ROLLE: "+String(profile.role||"viewer").toUpperCase());
   }catch(err){setLoginStatus(err.message||"Anmeldung fehlgeschlagen.",true);}
   finally{btn.disabled=false;btn.textContent="SICHER ANMELDEN ↗";}
@@ -67,7 +85,7 @@ async function restoreSupabaseSession(){
     if(!supabaseSession?.access_token)throw new Error("Sitzung fehlt");
     const user=await supabaseRequest("/auth/v1/user",{headers:{Authorization:"Bearer "+supabaseSession.access_token}});
     const profile=await loadProfile(user,supabaseSession.access_token);
-    revealWorkspace(user,profile);setLoginStatus("SUPABASE-SITZUNG WIEDERHERGESTELLT · "+String(profile.role||"viewer").toUpperCase());loadCloudTracks();
+    revealWorkspace(user,profile);setLoginStatus("SUPABASE-SITZUNG WIEDERHERGESTELLT · "+String(profile.role||"viewer").toUpperCase());loadCloudTracks();syncCloudShows();
   }catch(_){supabaseSession=null;localStorage.removeItem("rr_supabase_session");setLoginStatus("Sitzung abgelaufen. Bitte erneut anmelden.",true);}
 }
 restoreSupabaseSession();
