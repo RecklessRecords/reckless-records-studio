@@ -678,6 +678,7 @@ refreshStation();
 renderProduction();
 renderPromos();
 renderMusic();
+rrMigrateLegacyAudio().catch(e=>console.warn("Audio-Migration:",e));
 if(supabaseSession?.access_token)loadCloudTracks();
 // Automatische Blockreihung: behält die Reihenfolge der Einträge und setzt sie lückenlos ab 18:00.
 
