@@ -680,14 +680,14 @@ async function playTrack(index, autoStart=false){
   await rrAudio.play();
   rrAutoDjPending=false;
   $("musicNowPlaying").textContent="ON AIR · "+t.title+" — "+t.artist;
-  const event={track_id:t.cloudId||null,title:t.title,artist:t.artist,played_at:new Date().toISOString(),source:"Studio Playout"};
+  const event={track_id:t.cloudId||null,title:t.title,artist:t.artist,played_at:new Date().toISOString(),source:"Studio Playout"};rrLogBroadcastEvent("TRACK_STARTED",{title:t.title,artist:t.artist});
   rrHistory.unshift({title:t.title,artist:t.artist,playedAt:event.played_at,source:event.source});rrHistory=rrHistory.slice(0,500);rrWrite("rr_play_history",rrHistory);
   if(rrCloudReady())fetch(SUPABASE_URL+"/rest/v1/play_events",{method:"POST",headers:{...rrAuthHeaders(),"Content-Type":"application/json"},body:JSON.stringify(event)}).catch(()=>{});
   renderAutomationDesk();
  }catch(e){
   rrAutoDjPending=false;
   if(autoStart)rrAutoDjRetryAt=Date.now()+5000;
-  $("musicNowPlaying").textContent="PLAYOUT FEHLER · "+e.message;
+  $("musicNowPlaying").textContent="PLAYOUT FEHLER · "+e.message;rrLogBroadcastEvent("PLAYOUT_ERROR",{message:e.message,title:t.title,artist:t.artist});
   renderAutomationDesk();
  }
 }
@@ -729,7 +729,7 @@ $("musicPlay")?.addEventListener("click",async()=>{
  if(rrQueue.length){const idx=rrQueue.shift();rrWrite("rr_music_queue",rrQueue);renderMusic();playTrack(idx,rrAutoDjEnabled);renderAutomationDesk();return;}
  if(rrTracks.length)playTrack(0,rrAutoDjEnabled);else $("musicNowPlaying").textContent="ZUERST Tracks importieren.";
 });
-$("musicPause")?.addEventListener("click",()=>{rrAutoDjManualPause=true;rrAudio?.pause();renderAutomationDesk();});
+$("musicPause")?.addEventListener("click",()=>{rrAutoDjManualPause=true;rrAudio?.pause();rrLogBroadcastEvent("PLAYOUT_PAUSED",{title:$("musicNowPlaying")?.textContent||""});renderAutomationDesk();});
 $("musicNext")?.addEventListener("click",()=>rrPlayNext());
 $("musicShuffle")?.addEventListener("click",()=>{for(let i=rrQueue.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[rrQueue[i],rrQueue[j]]=[rrQueue[j],rrQueue[i]];}rrWrite("rr_music_queue",rrQueue);renderMusic();});
 function rrCurrentShowBlock(){
@@ -812,13 +812,13 @@ function rrPlayNext(){
  playTrack(pick.index,true);
 }
 $("autoDjStart")?.addEventListener("click",()=>{
- rrAutoDjEnabled=true;rrAutoDjManualPause=false;rrAutoDjRetryAt=0;
+ rrAutoDjEnabled=true;rrAutoDjManualPause=false;rrAutoDjRetryAt=0;rrLogBroadcastEvent("AUTO_DJ_STARTED");
  renderAutomationDesk();
  if(!rrAudio||rrAudio.paused||rrAudio.ended){if(rrAutoDjAllowed())rrPlayNext();else rrAutomationStatus("AUTO-DJ AKTIVIERT · Wartet auf einen aktiven Song-Block im Show Planner.");}
  else rrAutomationStatus("AUTO-DJ AKTIVIERT · Der laufende Titel spielt zu Ende; danach übernimmt die Rotation.");
 });
 $("autoDjStop")?.addEventListener("click",()=>{
- rrAutoDjEnabled=false;rrAutoDjManualPause=false;rrAutoDjPending=false;rrAutoDjRetryAt=0;rrAudio?.pause();
+ rrAutoDjEnabled=false;rrAutoDjManualPause=false;rrAutoDjPending=false;rrAutoDjRetryAt=0;rrAudio?.pause();rrLogBroadcastEvent("AUTO_DJ_STOPPED");
  $("musicNowPlaying").textContent="AUTO-DJ GESTOPPT · lokale Wiedergabe pausiert.";
  renderAutomationDesk();
 });
@@ -838,7 +838,31 @@ rrAudio?.addEventListener("ended",()=>rrPlayNext());
 rrAudio?.addEventListener("error",()=>{if(rrAudio.src)$("musicNowPlaying").textContent="AUDIO-DEKODIERFEHLER · Datei/Format prüfen.";});
 $("musicSearch")?.addEventListener("input",renderMusic);
 $("musicCloudRefresh")?.addEventListener("click",loadCloudTracks);
-function renderLiveDesk(){const now=new Date();$("studioClock").textContent=now.toLocaleTimeString("de-DE");$("studioDate").textContent=now.toLocaleDateString("de-DE",{weekday:"long",year:"numeric",month:"long",day:"numeric"});$("cueList").innerHTML=rrCues.length?rrCues.map((c,i)=>'<div class="item"><strong>'+esc(c.text)+'</strong><small>'+esc(c.type)+' · '+esc(c.time||"ohne Zeitmarke")+'</small><div class="item-actions"><button class="danger-mini" data-cue-delete="'+i+'">ENTFERNEN</button></div></div>').join(""):'<div class="empty">Noch keine Show-Notizen.</div>';document.querySelectorAll("[data-cue-delete]").forEach(b=>b.onclick=()=>{rrCues.splice(Number(b.dataset.cueDelete),1);rrWrite("rr_cues",rrCues);renderLiveDesk();});$("hotkeyList").innerHTML=rrHotkeys.map(h=>'<div class="item"><strong>KEY '+esc(h.key)+' · '+esc(h.label||h.fileName)+'</strong><small>'+esc(h.fileName)+'</small></div>').join("")||'<div class="empty">Keine Jingle-Hotkeys belegt.</div>';}
+// ---- Broadcast log / Sendeprotokoll ----
+let rrBroadcastLog=rrRead("rr_broadcast_log",[]);
+function rrLogBroadcastEvent(type,details={}){
+ const row={id:crypto.randomUUID(),at:new Date().toISOString(),type,...details};
+ rrBroadcastLog.unshift(row);rrBroadcastLog=rrBroadcastLog.slice(0,2000);rrWrite("rr_broadcast_log",rrBroadcastLog);
+ if($("broadcastLogList"))renderBroadcastLog();
+}
+function renderBroadcastLog(){
+ const host=$("broadcastLogList");if(!host)return;
+ const rows=rrBroadcastLog.slice(0,100);
+ host.innerHTML=rows.length?rows.map(x=>'<div class="item"><strong>'+esc(x.title||x.type.replaceAll("_"," "))+'</strong><small>'+new Date(x.at).toLocaleString("de-DE")+' · '+esc(x.artist||x.message||"Sendeereignis")+'</small></div>').join(""):'<div class="empty">Noch keine Sendeereignisse protokolliert.</div>';
+ const count=$("broadcastLogCount");if(count)count.textContent=rrBroadcastLog.length+" EREIGNISSE";
+}
+$("broadcastLogExport")?.addEventListener("click",()=>{
+ const cols=["at","type","title","artist","message"];
+ const quote=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
+ const csv=[cols.join(";"),...rrBroadcastLog.slice().reverse().map(row=>cols.map(k=>quote(row[k])).join(";"))].join("\r\n");
+ const url=URL.createObjectURL(new Blob(["\\ufeff"+csv],{type:"text/csv;charset=utf-8"}));
+ const link=document.createElement("a");link.href=url;link.download="reckless-sendeprotokoll-"+todayISO()+".csv";link.click();URL.revokeObjectURL(url);
+});
+$("broadcastLogClear")?.addEventListener("click",()=>{
+ if(!confirm("Das lokale Sendeprotokoll wirklich vollständig löschen?"))return;
+ rrBroadcastLog=[];rrWrite("rr_broadcast_log",rrBroadcastLog);renderBroadcastLog();
+});
+function renderLiveDesk(){renderBroadcastLog();const now=new Date();$("studioClock").textContent=now.toLocaleTimeString("de-DE");$("studioDate").textContent=now.toLocaleDateString("de-DE",{weekday:"long",year:"numeric",month:"long",day:"numeric"});$("cueList").innerHTML=rrCues.length?rrCues.map((c,i)=>'<div class="item"><strong>'+esc(c.text)+'</strong><small>'+esc(c.type)+' · '+esc(c.time||"ohne Zeitmarke")+'</small><div class="item-actions"><button class="danger-mini" data-cue-delete="'+i+'">ENTFERNEN</button></div></div>').join(""):'<div class="empty">Noch keine Show-Notizen.</div>';document.querySelectorAll("[data-cue-delete]").forEach(b=>b.onclick=()=>{rrCues.splice(Number(b.dataset.cueDelete),1);rrWrite("rr_cues",rrCues);renderLiveDesk();});$("hotkeyList").innerHTML=rrHotkeys.map(h=>'<div class="item"><strong>KEY '+esc(h.key)+' · '+esc(h.label||h.fileName)+'</strong><small>'+esc(h.fileName)+'</small></div>').join("")||'<div class="empty">Keine Jingle-Hotkeys belegt.</div>';}
 $("cueForm")?.addEventListener("submit",e=>{e.preventDefault();rrCues.unshift({text:$("cueText").value,time:$("cueTime").value,type:$("cueType").value,createdAt:new Date().toISOString()});rrWrite("rr_cues",rrCues);e.target.reset();renderLiveDesk();});
 $("hotkeyForm")?.addEventListener("submit",async e=>{e.preventDefault();const f=$("hotkeyFile").files[0];if(!f)return;if(f.size>8*1024*1024){alert("Jingle-Datei maximal 8 MB.");return;}const key=$("hotkeyKey").value;const localBlobKey="hotkey-"+key;await rrBlobPut(localBlobKey,f);rrHotkeys=rrHotkeys.filter(h=>h.key!==key);rrHotkeys.push({key,label:$("hotkeyLabel").value,fileName:f.name,mime:f.type,localBlobKey});rrWrite("rr_hotkeys",rrHotkeys);e.target.reset();renderLiveDesk();});
 document.addEventListener("keydown",async e=>{if(e.target.matches("input,textarea,select")||e.ctrlKey||e.altKey||e.metaKey)return;const h=rrHotkeys.find(x=>x.key===e.key);if(!h)return;try{const blob=h.localBlobKey?await rrBlobGet(h.localBlobKey):null;if(!blob)return;const audio=new Audio(URL.createObjectURL(blob));audio.play().catch(()=>{});}catch(err){console.warn("Hotkey-Audio:",err);}});
