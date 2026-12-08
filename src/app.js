@@ -397,6 +397,21 @@ $("lautCreatePlaylistForm")?.addEventListener("submit",async e=>{
 $("lautAddTrackForm")?.addEventListener("submit",async e=>{
  e.preventDefault();if(!selectedLautPlaylist){alert("Bitte zuerst eine Playlist auswählen.");return;}try{await laut.addTrack({stationId:lautStationId(),playlistId:selectedLautPlaylist,trackId:Number($("lautTrackId").value)});$("lautTrackId").value="";await loadLautPlaylistDetail();await loadLautPlaylists();lautStatus("lautApiStatus","TRACK ZUR PLAYLIST HINZUGEFÜGT");}catch(err){alert(lautErr(err));}
 });
+$("lautUploadTrackForm")?.addEventListener("submit",async e=>{
+ e.preventDefault();const file=$("lautUploadFile").files[0];
+ if(!file||!selectedLautPlaylist){alert("Bitte MP3-Datei und Ziel-Playlist auswählen.");return;}
+ if(file.size>100*1024*1024){alert("Datei ist größer als 100 MB.");return;}
+ if(!$("lautUploadRights").checked){alert("Bitte die Uploadbedingungen bestätigen.");return;}
+ $("lautUploadStatus").textContent="UPLOAD LÄUFT · "+file.name;
+ try{
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  const result=await laut.uploadTrack({stationId:lautStationId(),bytes,fileName:file.name,mimeType:file.type||"audio/mpeg",title:$("lautUploadTitle").value.trim(),artist:$("lautUploadArtist").value.trim()});
+  const trackId=Number(result?.id||result?.track_id);
+  if(trackId){await laut.addTrack({stationId:lautStationId(),playlistId:selectedLautPlaylist,trackId});}
+  $("lautUploadStatus").textContent="UPLOAD ÜBERMITTELT"+(trackId?" · TRACK #"+trackId+" ZUR PLAYLIST HINZUGEFÜGT":" · bitte Verarbeitungsstatus prüfen");
+  e.target.reset();await loadLautPlaylistDetail();await loadLautPlaylists();
+ }catch(err){$("lautUploadStatus").textContent="UPLOAD FEHLGESCHLAGEN: "+lautErr(err);}
+});
 let lautScheduleDraft=null;
 function renderLautScheduleEditor(){
  const data=lautScheduleDraft;if(!data)return;
