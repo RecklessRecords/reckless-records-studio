@@ -4,8 +4,10 @@ on:
   push:
     branches:
       - "feature/audio-production-suite-*"
+      - "feature/ai-jingle-studio-*"
     paths:
       - "src/**"
+      - "supabase/**"
       - "package.json"
       - "package-lock.json"
       - "vite.config.js"
@@ -13,8 +15,10 @@ on:
   pull_request:
     branches:
       - main
+      - "feature/audio-production-suite-*"
     paths:
       - "src/**"
+      - "supabase/**"
       - "package.json"
       - "package-lock.json"
       - "vite.config.js"
@@ -39,6 +43,12 @@ jobs:
         run: npm ci
       - name: Build renderer
         run: npm run build
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Supabase Edge Function
+        run: deno check supabase/functions/jingle-generate/index.ts
 
   windows-installer:
     runs-on: windows-latest
