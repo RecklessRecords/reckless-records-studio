@@ -377,7 +377,8 @@ async function loadLautStations(){
 }
 async function loadLautAdminData(){
  const id=lautStationId();if(!id)return;
- await Promise.all([loadLautUsers(),loadLautPlaylists(),loadLautSchedule()]);
+ await loadLautPlaylists();
+ await Promise.all([loadLautUsers(),loadLautSchedule()]);
  lautStatus("lautApiStatus","LAUT.FM DATEN AKTUALISIERT");
 }
 async function loadLautUsers(){
@@ -406,7 +407,7 @@ async function loadLautPlaylistDetail(){
   const entries=data.entries||[];
   $("lautPlaylistDetail").innerHTML=`<div class="playlist-edit-head"><h3>${esc(data.title||"Playlist")}</h3><span>${entries.length} Einträge</span></div>
   <div class="playlist-properties"><label>TITEL<input id="lautEditPlaylistTitle" value="${esc(data.title||"")}"></label><label>BESCHREIBUNG<input id="lautEditPlaylistDescription" value="${esc(data.description||"")}"></label><label>FARBE<input id="lautEditPlaylistColor" type="color" value="${/^#[0-9a-fA-F]{6}$/.test(data.color||"")?data.color:"#ff7a24"}"></label><label class="inline-check"><input id="lautEditPlaylistShuffle" type="checkbox" ${data.shuffled?"checked":""}> Zufällige Wiedergabe</label><button class="glowbtn full" id="lautSavePlaylist">PLAYLIST SPEICHERN</button><button class="ghost full" id="lautDeletePlaylist">PLAYLIST LÖSCHEN</button></div>
-  <div class="panel-title">TRACKS IN DIESER PLAYLIST · SORTIEREN & VERSCHIEBEN</div><div class="itemlist" id="lautTrackEntries">${entries.map((en,i)=>`<div class="item track-entry" draggable="true" data-track-row="${i}"><span class="drag-handle">☰</span><span>Track-ID <b>${Number(en.track_id)}</b></span><div class="item-actions"><button class="mini" data-track-up="${i}" ${i===0?"disabled":""}>↑</button><button class="mini" data-track-down="${i}" ${i===entries.length-1?"disabled":""}>↓</button><button class="mini" data-track-move="${Number(en.track_id)}">VERSCHIEBEN</button><button class="danger-mini" data-remove-track="${Number(en.track_id)}">ENTFERNEN</button></div></div>`).join("")||'<div class="empty">Noch keine Tracks vorhanden.</div>'}</div><button class="glowbtn full" id="lautSaveTrackOrder">REIHENFOLGE AUF LAUT.FM SPEICHERN</button><p class="muted tiny">Die Reihenfolge wird durch erneutes Einfügen der Tracks übertragen. Bei einem API-Fehler bitte die Playlist neu laden und prüfen.</p>
+  <div class="panel-title">TRACKS IN DIESER PLAYLIST · SORTIEREN & VERSCHIEBEN</div><div class="itemlist" id="lautTrackEntries">${entries.map((en,i)=>{const track=en.track||en.song||en;const title=track.title||track.name||en.title||("Track-ID "+Number(en.track_id));const artist=track.artist?.name||track.artist_name||en.artist||"";return `<div class="item track-entry" draggable="true" data-track-row="${i}"><span class="drag-handle">☰</span><span><b>${esc(title)}</b><small>${esc(artist||"laut.fm Track")} · ID ${Number(en.track_id)}</small></span><div class="item-actions"><button class="mini" data-track-up="${i}" ${i===0?"disabled":""}>↑</button><button class="mini" data-track-down="${i}" ${i===entries.length-1?"disabled":""}>↓</button><button class="mini" data-track-move="${Number(en.track_id)}">VERSCHIEBEN</button><button class="danger-mini" data-remove-track="${Number(en.track_id)}">ENTFERNEN</button></div></div>`;}).join("")||'<div class="empty">Noch keine Tracks vorhanden.</div>'}</div><button class="glowbtn full" id="lautSaveTrackOrder">REIHENFOLGE AUF LAUT.FM SPEICHERN</button><p class="muted tiny">Die Reihenfolge wird durch erneutes Einfügen der Tracks übertragen. Bei einem API-Fehler bitte die Playlist neu laden und prüfen.</p>
   <div class="panel-title">TRACK IN LAUT.FM SUCHEN</div><form id="lautTrackSearchForm" class="laut-create"><label>ARTIST ODER TITEL<input id="lautTrackSearch" placeholder="Suchbegriff" required></label><button class="ghost full">SUCHEN</button></form><div id="lautTrackSearchResults" class="itemlist"></div>`;
   $("lautSavePlaylist").onclick=async()=>{try{await laut.updatePlaylist({stationId:lautStationId(),playlistId:selectedLautPlaylist,title:$("lautEditPlaylistTitle").value,description:$("lautEditPlaylistDescription").value,color:$("lautEditPlaylistColor").value,shuffled:$("lautEditPlaylistShuffle").checked});lautStatus("lautApiStatus","PLAYLIST GESPEICHERT");await loadLautPlaylists();await loadLautPlaylistDetail();}catch(e){alert(lautErr(e));}};
   $("lautDeletePlaylist").onclick=async()=>{if(!confirm("Playlist endgültig bei laut.fm löschen?"))return;try{await laut.deletePlaylist({stationId:lautStationId(),playlistId:selectedLautPlaylist});selectedLautPlaylist=null;$("lautPlaylistDetail").textContent="Playlist gelöscht.";await loadLautPlaylists();}catch(e){alert(lautErr(e));}};
@@ -447,7 +448,11 @@ function renderLautScheduleEditor(){
  const data=lautScheduleDraft;if(!data)return;
  const entries=Array.isArray(data.entries)?data.entries:[];
  $("lautScheduleMeta").textContent="PLAN #"+(data.id??"—")+" · STATION "+(data.station_id??lautStationId())+" · "+entries.length+" SLOTS · BASIS-PLAYLIST "+(data.base_playlist_id??"—");
- $("lautScheduleEntries").innerHTML=entries.length?entries.map((entry,i)=>'<div class="laut-slot" draggable="true" data-slot-index="'+i+'"><div class="laut-slot-number">'+String(i+1).padStart(2,"0")+'</div><div class="laut-slot-fields"><label>PLAYLIST-ID<input type="number" min="1" data-slot-field="playlist_id" data-index="'+i+'" value="'+esc(entry.playlist_id??"")+'"></label><label>DAUER (MIN.)<input type="number" min="1" max="1440" data-slot-field="duration" data-index="'+i+'" value="'+esc(entry.duration??"")+'"></label><label>SLOT<input type="number" min="0" data-slot-field="slot" data-index="'+i+'" value="'+esc(entry.slot??i)+'"></label><div class="laut-slot-added"><small>HINZUGEFÜGT</small><span>'+esc(entry.added_at?new Date(entry.added_at).toLocaleString("de-DE"):"—")+'</span><small>VON: '+esc(entry.added_by??"—")+'</small></div></div><div class="laut-slot-tools"><button class="mini" type="button" data-slot-up="'+i+'" '+(i===0?"disabled":"")+'>↑</button><button class="mini" type="button" data-slot-down="'+i+'" '+(i===entries.length-1?"disabled":"")+'>↓</button><button class="danger-mini" type="button" data-slot-remove="'+i+'">ENTFERNEN</button></div></div>').join(""):'<div class="empty">Keine Slots im Sendeplan. Über „+ Slot“ kannst du einen Eintrag vorbereiten.</div>';
+ $("lautScheduleEntries").innerHTML=entries.length?entries.map((entry,i)=>{
+  const pl=lautPlaylists.find(item=>Number(item.id)===Number(entry.playlist_id));
+  const playlistName=entry.playlist?.title||entry.playlist_name||entry.title||pl?.title||("Playlist "+(entry.playlist_id??"unbekannt"));
+  return '<div class="laut-slot" draggable="true" data-slot-index="'+i+'"><div class="laut-slot-number">'+String(i+1).padStart(2,"0")+'</div><div class="laut-slot-fields"><div class="laut-slot-name"><small>SENDUNG / PLAYLIST</small><strong>'+esc(playlistName)+'</strong></div><label>PLAYLIST-ID<input type="number" min="1" data-slot-field="playlist_id" data-index="'+i+'" value="'+esc(entry.playlist_id??"")+'"></label><label>DAUER (MIN.)<input type="number" min="1" max="1440" data-slot-field="duration" data-index="'+i+'" value="'+esc(entry.duration??"")+'"></label><label>SLOT<input type="number" min="0" data-slot-field="slot" data-index="'+i+'" value="'+esc(entry.slot??i)+'"></label><div class="laut-slot-added"><small>HINZUGEFÜGT</small><span>'+esc(entry.added_at?new Date(entry.added_at).toLocaleString("de-DE"):"—")+'</span><small>VON: '+esc(entry.added_by??"—")+'</small></div></div><div class="laut-slot-tools"><button class="mini" type="button" data-slot-up="'+i+'" '+(i===0?"disabled":"")+'>↑</button><button class="mini" type="button" data-slot-down="'+i+'" '+(i===entries.length-1?"disabled":"")+'>↓</button><button class="danger-mini" type="button" data-slot-remove="'+i+'">ENTFERNEN</button></div></div>';
+ }).join(""):'<div class="empty">Keine Slots im Sendeplan. Über „+ Slot“ kannst du einen Eintrag vorbereiten.</div>';
  $("lautScheduleEntries").querySelectorAll("[data-slot-field]").forEach(input=>input.addEventListener("change",()=>{const idx=Number(input.dataset.index),key=input.dataset.slotField,value=Number(input.value);if(!Number.isFinite(value)||value<0||(key!=="slot"&&value<1)){input.value=lautScheduleDraft.entries[idx][key]??"";return;}lautScheduleDraft.entries[idx][key]=value;syncLautScheduleJson();renderLautScheduleEditor();}));
  $("lautScheduleEntries").querySelectorAll("[data-slot-remove]").forEach(b=>b.onclick=()=>{lautScheduleDraft.entries.splice(Number(b.dataset.slotRemove),1);lautScheduleDraft.entries.forEach((e,i)=>e.slot=i);syncLautScheduleJson();renderLautScheduleEditor();});
  $("lautScheduleEntries").querySelectorAll("[data-slot-up],[data-slot-down]").forEach(b=>b.onclick=()=>{const i=Number(b.dataset.slotUp??b.dataset.slotDown),j=i+(b.dataset.slotUp!==undefined?-1:1);if(j<0||j>=entries.length)return;[entries[i],entries[j]]=[entries[j],entries[i]];entries.forEach((e,n)=>e.slot=n);syncLautScheduleJson();renderLautScheduleEditor();});
@@ -455,8 +460,12 @@ function renderLautScheduleEditor(){
 }
 function syncLautScheduleJson(){if(lautScheduleDraft)$("lautScheduleJson").value=JSON.stringify(lautScheduleDraft,null,2);}
 async function loadLautSchedule(){
- try{const data=await laut.schedule(lautStationId());lautScheduleDraft=Array.isArray(data)?(data[0]||{entries:[]}):data||{entries:[]};if(!Array.isArray(lautScheduleDraft.entries))lautScheduleDraft.entries=[];$("lautScheduleJson").value=JSON.stringify(lautScheduleDraft,null,2);renderLautScheduleEditor();lautStatus("lautScheduleStatus","SENDEPLAN VOM LAUT.FM SERVER GELADEN · "+lautScheduleDraft.entries.length+" SLOTS");}
- catch(e){lautStatus("lautScheduleStatus","FEHLER: "+lautErr(e));$("lautScheduleMeta").textContent="SENDEPLAN NICHT VERFÜGBAR";}
+ try{
+  const data=await laut.schedule(lautStationId());lautScheduleDraft=Array.isArray(data)?(data[0]||{entries:[]}):data||{entries:[]};
+  if(!Array.isArray(lautScheduleDraft.entries))lautScheduleDraft.entries=[];
+  $("lautScheduleJson").value=JSON.stringify(lautScheduleDraft,null,2);renderLautScheduleEditor();
+  lautStatus("lautScheduleStatus","SENDEPLAN VOM LAUT.FM SERVER GELADEN · "+lautScheduleDraft.entries.length+" SLOTS");
+ }catch(e){lautStatus("lautScheduleStatus","FEHLER: "+lautErr(e));$("lautScheduleMeta").textContent="SENDEPLAN NICHT VERFÜGBAR";}
 }
 $("lautReloadSchedule")?.addEventListener("click",()=>{if(confirm("Lokale, noch nicht gespeicherte Änderungen verwerfen und den Serverplan neu laden?"))loadLautSchedule();});
 $("lautAddSlot")?.addEventListener("click",()=>{if(!lautScheduleDraft)return;lautScheduleDraft.entries.push({added_at:new Date().toISOString(),added_by:null,duration:30,playlist_id:null,slot:lautScheduleDraft.entries.length});syncLautScheduleJson();renderLautScheduleEditor();});
@@ -672,19 +681,33 @@ async function playTrack(index, autoStart=false){
  }
 }
 $("musicForm")?.addEventListener("submit",async e=>{
- e.preventDefault();const f=$("musicFile").files[0];if(!f)return;
- if(f.size>100*1024*1024){alert("Datei ist größer als 100 MB.");return;}
- const track={title:$("musicTitle").value.trim(),artist:$("musicArtist").value.trim(),genre:$("musicGenre").value,playlist:$("musicPlaylist").value.trim(),rotation:$("musicRotation").value,fileName:f.name,mime:f.type,addedAt:new Date().toISOString()};
- const submit=e.target.querySelector('button[type="submit"],button:not([type])');if(submit)submit.disabled=true;
+ e.preventDefault();
+ const files=Array.from($("musicFile")?.files||[]).filter(file=>file.type.startsWith("audio/")||/\.(mp3|wav|m4a|aac|ogg|flac|aiff?)$/i.test(file.name));
+ if(!files.length){alert("Bitte mindestens eine Audiodatei oder einen Musikordner auswählen.");return;}
+ const tooLarge=files.filter(file=>file.size>100*1024*1024);
+ if(tooLarge.length){alert(tooLarge.length+" Datei(en) überschreiten das 100-MB-Limit und werden übersprungen.");}
+ const queue=files.filter(file=>file.size<=100*1024*1024);
+ const submit=e.target.querySelector('button[type="submit"]');if(submit)submit.disabled=true;
+ const progress=$("musicImportProgress");let success=0,failed=0;
  try{
-  if(rrCloudReady()){
-   rrCloudStatus("AUDIODATEI WIRD DIREKT IN DIE PRIVATE CLOUD HOCHGELADEN …");
-   const cloud=await rrCloudUploadTrack(track,f);Object.assign(track,{cloudId:cloud.id,object_path:cloud.object_path,remote:true});
-   rrTracks.unshift(track);rrWrite("rr_music",rrTracks);rrCloudStatus("CLOUD UPLOAD ERFOLGREICH · "+track.title);
-  }else{
-   track.localBlobKey="track-"+crypto.randomUUID();await rrBlobPut(track.localBlobKey,f);rrTracks.unshift(track);rrWrite("rr_music",rrTracks);rrCloudStatus("OFFLINE-TRACK SICHER LOKAL GESPEICHERT · IndexedDB");
+  for(let i=0;i<queue.length;i++){
+   const file=queue[i],cleanName=file.name.split("/").pop().replace(/\.[^.]+$/,"").trim()||file.name;
+   const track={title:($("musicTitle").value.trim()&&queue.length===1)?$("musicTitle").value.trim():cleanName,artist:$("musicArtist").value.trim()||"Unbekannter Interpret",genre:$("musicGenre").value,playlist:$("musicPlaylist").value.trim(),rotation:$("musicRotation").value,fileName:file.name,mime:file.type||"audio/mpeg",addedAt:new Date().toISOString()};
+   if(progress)progress.textContent="IMPORTIERE "+(i+1)+" / "+queue.length+" · "+file.name;
+   try{
+    if(rrCloudReady()){
+     const cloud=await rrCloudUploadTrack(track,file);Object.assign(track,{cloudId:cloud.id,object_path:cloud.object_path,remote:true});
+    }else{
+     track.localBlobKey="track-"+crypto.randomUUID();await rrBlobPut(track.localBlobKey,file);
+    }
+    rrTracks.unshift(track);success++;
+    rrWrite("rr_music",rrTracks);
+   }catch(fileError){failed++;console.warn("Musikimport fehlgeschlagen:",file.name,fileError);}
   }
-  e.target.reset();renderMusic();
+  renderMusic();
+  if(progress)progress.textContent="FERTIG · "+success+" TRACKS IMPORTIERT · "+failed+" FEHLER · "+(files.length-queue.length)+" ZU GROSS ÜBERSPRUNGEN";
+  rrCloudStatus((rrCloudReady()?"CLOUD":"LOKAL / INDEXEDDB")+" · "+success+" VON "+files.length+" TRACKS ÜBERNOMMEN",failed>0);
+  e.target.reset();
  }catch(err){rrCloudStatus("IMPORT FEHLGESCHLAGEN: "+err.message,true);}
  finally{if(submit)submit.disabled=false;}
 });
@@ -814,7 +837,31 @@ $("clockStart")?.addEventListener("click",()=>{rrCountdownEnd=Date.now()+Math.ma
 $("clockStop")?.addEventListener("click",()=>{rrCountdownEnd=0;clearInterval(rrCountdownTimer);$("clockCountdown").textContent="GESTOPPT";});
 function renderAds(){$("adList").innerHTML=rrAds.length?rrAds.map((a,i)=>'<div class="item"><strong>'+esc(a.name)+' — '+esc(a.client)+'</strong><small>'+esc(a.start)+' bis '+esc(a.end)+' · '+esc(a.window)+' · '+a.frequency+' Spots/Tag · '+a.length+' Sek. · '+esc(a.status)+'</small><div class="item-actions"><button class="mini" data-ad-status="'+i+'">STATUS WECHSELN</button><button class="danger-mini" data-ad-delete="'+i+'">LÖSCHEN</button></div></div>').join(""):'<div class="empty">Keine Kampagnen angelegt.</div>';document.querySelectorAll("[data-ad-status]").forEach(b=>b.onclick=()=>{const a=rrAds[Number(b.dataset.adStatus)],states=["Entwurf","Freigegeben","Aktiv","Pausiert","Abgeschlossen"];a.status=states[(states.indexOf(a.status)+1)%states.length];rrWrite("rr_ad_campaigns",rrAds);renderAds();});document.querySelectorAll("[data-ad-delete]").forEach(b=>b.onclick=()=>{rrAds.splice(Number(b.dataset.adDelete),1);rrWrite("rr_ad_campaigns",rrAds);renderAds();});}
 $("adForm")?.addEventListener("submit",e=>{e.preventDefault();if($("adEnd").value<$("adStart").value){alert("Enddatum darf nicht vor dem Startdatum liegen.");return;}rrAds.unshift({name:$("adName").value,client:$("adClient").value,length:Number($("adLength").value),start:$("adStart").value,end:$("adEnd").value,window:$("adWindow").value,frequency:Number($("adFrequency").value),status:$("adStatus").value,createdAt:new Date().toISOString()});rrWrite("rr_ad_campaigns",rrAds);e.target.reset();renderAds();});
-async function loadTeamDesk(){const me=currentProfile||{};$("teamMe").textContent=(me.email||"Konto") +" · Rolle: "+(me.role||"nicht geladen");const token=supabaseSession?.access_token;if(!token){$("teamList").textContent="Bitte anmelden, um Teamdaten zu laden.";return;}try{const response=await fetch(SUPABASE_URL+"/rest/v1/profiles?select=id,email,role,created_at&order=created_at.asc",{headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:"Bearer "+token}});const data=await response.json();if(!response.ok)throw new Error(data.message||"Profilabfrage nicht erlaubt");$("teamList").innerHTML=data.map(p=>'<div class="item"><strong>'+esc(p.email||"Unbekannter Nutzer")+'</strong><small>'+esc(p.role||"viewer")+' · '+esc(p.created_at?new Date(p.created_at).toLocaleDateString("de-DE"):"")+'</small></div>').join("")||'<div class="empty">Noch keine Teamprofile sichtbar.</div>';}catch(err){$("teamList").textContent="TEAMDATEN NICHT VERFÜGBAR · "+err.message+" · Prüfe die profiles-RLS-Regeln."}}
+async function loadTeamDesk(){
+ const me=currentProfile||{},role=me.role||"viewer",canInvite=["owner","admin"].includes(role);
+ $("teamMe").textContent=(me.email||"Konto")+" · Rolle: "+role;
+ const form=$("teamInviteForm");if(form)form.hidden=!canInvite;
+ const token=supabaseSession?.access_token;
+ if(!token){$("teamList").textContent="Bitte anmelden, um Teamdaten zu laden.";return;}
+ try{
+  const response=await fetch(SUPABASE_URL+"/rest/v1/profiles?select=id,email,display_name,role,created_at&order=created_at.asc",{headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:"Bearer "+token}});
+  const data=await response.json();if(!response.ok)throw new Error(data.message||"Profilabfrage nicht erlaubt");
+  $("teamList").innerHTML=data.map(p=>'<div class="item"><strong>'+esc(p.display_name||p.email||"Unbekannter Nutzer")+'</strong><small>'+esc(p.email||"")+' · '+esc(p.role||"viewer")+' · '+esc(p.created_at?new Date(p.created_at).toLocaleDateString("de-DE"):"")+'</small></div>').join("")||'<div class="empty">Noch keine Teamprofile sichtbar.</div>';
+ }catch(err){$("teamList").textContent="TEAMDATEN NICHT VERFÜGBAR · "+err.message+" · Prüfe die profiles-RLS-Regeln."}
+}
+$("teamInviteForm")?.addEventListener("submit",async e=>{
+ e.preventDefault();
+ const role=currentProfile?.role||"viewer";
+ if(!["owner","admin"].includes(role)){$("teamInviteStatus").textContent="KEINE BERECHTIGUNG · NUR OWNER / ADMIN";return;}
+ const button=$("teamInviteSubmit");button.disabled=true;$("teamInviteStatus").textContent="EINLADUNG WIRD SERVERSEITIG ERSTELLT …";
+ try{
+  const response=await fetch(SUPABASE_URL+"/functions/v1/create-team-invite",{method:"POST",headers:{...rrAuthHeaders(),"Content-Type":"application/json"},body:JSON.stringify({email:$("teamInviteEmail").value.trim(),displayName:$("teamInviteName").value.trim(),role:$("teamInviteRole").value})});
+  const result=await response.json();if(!response.ok)throw new Error(result.error||result.message||"Einladung fehlgeschlagen");
+  $("teamInviteStatus").textContent="EINLADUNG VERSENDET · "+(result.email||$("teamInviteEmail").value.trim())+" · ROLLE "+result.role;
+  e.target.reset();await loadTeamDesk();
+ }catch(err){$("teamInviteStatus").textContent="EINLADUNG FEHLGESCHLAGEN · "+err.message;}
+ finally{button.disabled=false;}
+});
 $("teamRefresh")?.addEventListener("click",loadTeamDesk);
 function renderRadioStats(){const played=rrHistory.length,minutes=rrHistory.reduce((sum,h)=>sum+Number(h.duration||0),0),today=todayISO(),todayShows=shows.filter(s=>s.date===today),byType={};for(const s of shows)byType[s.type]=(byType[s.type]||0)+1;const kpis=[["PLAY EVENTS",played],["TRACKS IN LIBRARY",rrTracks.length],["SHOWS TODAY",todayShows.length],["AD CAMPAIGNS",rrAds.length]];$("radioKpis").innerHTML=kpis.map(([k,v])=>'<div class="admin-stat"><small>'+k+'</small><b>'+v+'</b></div>').join("");$("radioHistory").innerHTML=rrHistory.slice(0,30).map(h=>'<div class="item"><strong>'+esc(h.title)+' — '+esc(h.artist)+'</strong><small>'+esc(new Date(h.playedAt).toLocaleString("de-DE"))+' · '+esc(h.source||"Playout")+'</small></div>').join("")||'<div class="empty">Noch keine Wiedergaben protokolliert.</div>';$("radioShowStats").innerHTML=Object.entries(byType).map(([k,v])=>'<div class="statline"><span>'+esc(k)+'</span><b>'+v+'</b></div>').join("")||'<div class="empty">Keine Programmblöcke vorhanden.</div>';}
 
