@@ -606,6 +606,36 @@ async function rrTrackUrl(track){
  const key=track.localBlobKey||(track.fileData?null:null);if(key){const blob=await rrBlobGet(key);if(!blob)throw new Error("Lokale Audiodatei fehlt. Bitte Datei erneut importieren oder Cloud-Sync nutzen.");const url=URL.createObjectURL(blob);rrAudioUrls.set(key,url);return url;}
  throw new Error("Audiodatei fehlt auf diesem PC. Bitte Cloud-Synchronisierung prüfen oder Datei neu importieren.");
 }
+// Shared bridge for the Audio Production Suite. It exposes only approved library operations.
+window.recklessAudioLibrary = {
+ async list(){
+  await rrMigrateLegacyAudio();
+  if(rrCloudReady()) await loadCloudTracks();
+  return rrTracks.map((t)=>({id:String(t.cloudId||t.localBlobKey||""),title:t.title||t.file_name||"Unbekannter Titel",artist:t.artist||"",genre:t.genre||"",playlist:t.playlist||"",source:t.cloudId?"CLOUD":"LOKAL"})).filter(t=>t.id);
+ },
+ async getBlob(id){
+  const t=rrTracks.find(x=>String(x.cloudId||x.localBlobKey||"")===String(id));
+  if(!t) throw new Error("Track wurde in der Musikbibliothek nicht gefunden.");
+  if(t.cloudId){const url=await rrTrackUrl(t);const response=await fetch(url);if(!response.ok)throw new Error("Cloud-Audio konnte nicht geladen werden ("+response.status+").");return await response.blob();}
+  const blob=await rrBlobGet(t.localBlobKey);if(!blob)throw new Error("Lokale Audiodatei fehlt. Bitte in der Musikbibliothek erneut importieren.");return blob;
+ },
+ async addBlob(blob,details={}){
+  if(!(blob instanceof Blob)||!blob.size) throw new Error("Der Mixdown enthält keine Audiodaten.");
+  if(blob.size>100*1024*1024) throw new Error("Der Mixdown ist größer als 100 MB und überschreitet das konfigurierte Cloud-Limit.");
+  const title=String(details.title||"Reckless Production").trim();
+  const fileName=(title.replace(/[^a-zA-Z0-9._-]+/g,"-").replace(/^-+|-+$/g,"")||"reckless-production")+".wav";
+  const file=new File([blob],fileName,{type:"audio/wav"});
+  const track={title,artist:String(details.artist||"Reckless Records Studio"),genre:"Production",playlist:"Productions",rotation:"library",fileName,mime:"audio/wav",addedAt:new Date().toISOString()};
+  if(rrCloudReady()){
+   const cloud=await rrCloudUploadTrack(track,file);Object.assign(track,{cloudId:cloud.id,object_path:cloud.object_path,remote:true});
+  }else{
+   track.localBlobKey="track-"+crypto.randomUUID();await rrBlobPut(track.localBlobKey,file);
+  }
+  rrTracks.unshift(track);rrWrite("rr_music",rrTracks);renderMusic();
+  return {id:String(track.cloudId||track.localBlobKey),source:track.cloudId?"CLOUD":"LOKAL"};
+ }
+};
+
 function renderMusic(){
  const filter=$("musicFilter"),rotation=$("rotationFilter");if(!filter)return;
  const search=$("musicSearch"),term=(search?.value||"").trim().toLowerCase();const playlists=[...new Set(rrTracks.map(t=>t.playlist).filter(Boolean))];filter.innerHTML='<option value="">Alle Playlists</option>'+playlists.map(p=>'<option>'+esc(p)+'</option>').join("");
