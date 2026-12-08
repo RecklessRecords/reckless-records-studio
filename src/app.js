@@ -486,7 +486,7 @@ function updateMessage(msg){const el=$("updateStatus");if(el)el.textContent=msg;
 function updateProgress(percent){const bar=$("loginUpdateProgress");if(bar)bar.style.width=Math.max(0,Math.min(100,Number(percent)||0))+"%";}
 if(window.studioInfo?.onUpdaterEvent){
  window.studioInfo.onUpdaterEvent(data=>{
-  const labels={checking:"GITHUB RELEASES: SUCHE NACH UPDATES …",available:"VERSION "+(data.version||"")+" GEFUNDEN · DOWNLOAD LÄUFT", "not-available":"DU VERWENDEST DIE AKTUELLE VERSION",downloaded:"VERSION "+(data.version||"")+" GELADEN · INSTALLATION STARTET …",cancelled:"UPDATE ABGEBROCHEN",error:"UPDATE-FEHLER: "+(data.message||"Unbekannt"),progress:"UPDATE-DOWNLOAD "+(data.percent||0)+"%"};
+  const labels={checking:"RELEASE-KANAL WIRD GEPRÜFT …",available:"VERSION "+(data.version||"")+" GEFUNDEN · DOWNLOAD WIRD VORBEREITET", "not-available":"DEIN STUDIO IST AUF DEM NEUESTEN STAND",downloaded:"VERSION "+(data.version||"")+" BEREIT · NEUSTART FOLGT …",cancelled:"UPDATE WURDE ABGEBROCHEN",error:"UPDATE NICHT VERFÜGBAR: "+(data.message||"Unbekannter Fehler"),progress:"UPDATE WIRD GELADEN · "+(data.percent||0)+"%"};
   updateMessage(labels[data.event]||"UPDATER BEREIT");
   if(data.event==="progress")updateProgress(data.percent);
   if(data.event==="downloaded"){updateProgress(100);setTimeout(()=>window.studioInfo.installUpdate(),900);}
