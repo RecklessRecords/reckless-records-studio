@@ -52,7 +52,7 @@ $("loginForm").onsubmit=async e=>{
     supabaseSession=result;
     localStorage.setItem("rr_supabase_session",JSON.stringify(result));
     const profile=await loadProfile(result.user,result.access_token);
-    revealWorkspace(result.user,profile);$("loginPassword").value="";
+    revealWorkspace(result.user,profile);$("loginPassword").value="";loadCloudTracks();
     setLoginStatus("MIT SUPABASE VERBUNDEN · ROLLE: "+String(profile.role||"viewer").toUpperCase());
   }catch(err){setLoginStatus(err.message||"Anmeldung fehlgeschlagen.",true);}
   finally{btn.disabled=false;btn.textContent="SICHER ANMELDEN ↗";}
@@ -68,7 +68,7 @@ async function restoreSupabaseSession(){
     if(!supabaseSession?.access_token)throw new Error("Sitzung fehlt");
     const user=await supabaseRequest("/auth/v1/user",{headers:{Authorization:"Bearer "+supabaseSession.access_token}});
     const profile=await loadProfile(user,supabaseSession.access_token);
-    revealWorkspace(user,profile);setLoginStatus("SUPABASE-SITZUNG WIEDERHERGESTELLT · "+String(profile.role||"viewer").toUpperCase());
+    revealWorkspace(user,profile);setLoginStatus("SUPABASE-SITZUNG WIEDERHERGESTELLT · "+String(profile.role||"viewer").toUpperCase());loadCloudTracks();
   }catch(_){supabaseSession=null;localStorage.removeItem("rr_supabase_session");setLoginStatus("Sitzung abgelaufen. Bitte erneut anmelden.",true);}
 }
 restoreSupabaseSession();
@@ -548,7 +548,7 @@ function rrPlayNext(){
  if(rrQueue.length){const idx=rrQueue.shift();rrWrite("rr_music_queue",rrQueue);renderMusic();playTrack(idx);return;}
  const eligible=rrTracks.map((t,i)=>({...t,index:i})).filter(t=>t.rotation!=="library"&&!rrLastTrackIds.includes(t.cloudId||t.index));
  if(!eligible.length){rrLastTrackIds=[];const fallback=rrTracks.map((t,i)=>({...t,index:i})).filter(t=>t.rotation!=="library");if(!fallback.length){$("musicNowPlaying").textContent="AUTO-ROTATION · KEINE TRACKS FREIGEGEBEN";return;}eligible.push(...fallback);}
- const rank={power:5,A:4,B:3,C:2,recurrent:1};const pool=eligible.filter(t=>(rank[t.rotation]||1)>0);const max=Math.max(...pool.map(t=>rank[t.rotation]||1));const weighted=pool.filter(t=>(rank[t.rotation]||1)===max);const pick=weighted[Math.floor(Math.random()*weighted.length)];rrLastTrackIds.push(pick.cloudId||pick.index);if(rrLastTrackIds.length>Math.min(5,rrTracks.length-1))rrLastTrackIds.shift();playTrack(pick.index);
+ const rank={power:5,A:4,B:3,C:2,recurrent:1};const pool=eligible.filter(t=>(rank[t.rotation]||1)>0);const total=pool.reduce((sum,t)=>sum+(rank[t.rotation]||1),0);let ticket=Math.random()*total;let pick=pool[0];for(const candidate of pool){ticket-=(rank[candidate.rotation]||1);if(ticket<=0){pick=candidate;break;}}rrLastTrackIds.push(pick.cloudId||pick.index);if(rrLastTrackIds.length>Math.min(5,rrTracks.length-1))rrLastTrackIds.shift();playTrack(pick.index);
 }
 rrAudio?.addEventListener("ended",()=>rrPlayNext());
 rrAudio?.addEventListener("error",()=>{if(rrAudio.src)$("musicNowPlaying").textContent="AUDIO-DEKODIERFEHLER · Datei/Format prüfen.";});
