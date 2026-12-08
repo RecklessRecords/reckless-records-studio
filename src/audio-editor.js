@@ -823,6 +823,9 @@ async function loadProject() {
       restored.push({...metadata, pan: Number.isFinite(metadata.pan) ? Math.max(-1, Math.min(1, metadata.pan)) : 0, buffer});
     }
     tracks = restored;
+    undoStack = [];
+    redoStack = [];
+    updateHistoryButtons();
     currentProjectId = project.id;
     $('aepProjectName').value = project.name;
     playhead = 0;
@@ -844,6 +847,9 @@ async function newProject() {
   if (autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = null; }
   stopPlayback(true);
   tracks = [];
+  undoStack = [];
+  redoStack = [];
+  updateHistoryButtons();
   currentProjectId = null;
   $('aepProjectName').value = 'Neue Radioproduktion';
   render();
@@ -888,7 +894,7 @@ function init() {
   });
   document.addEventListener('keydown', (event) => {
     if (!$('audioeditor')?.classList.contains('active')) return;
-    if (event.target.closest('input,textarea,select,button,[contenteditable="true"]')) return;
+    if (event.target?.closest?.('input,textarea,select,button,[contenteditable="true"]')) return;
     if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'z') {
       event.preventDefault();
       if (event.shiftKey) redoEdit(); else undoEdit();
