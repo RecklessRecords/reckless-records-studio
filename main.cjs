@@ -27,7 +27,7 @@ async function lautRequest(method, route, body) {
   const token = readLautToken();
   if (!token) throw new Error("Bitte zuerst den laut.fm Radioadmin-Token in den Einstellungen speichern.");
   const [routePath, routeQuery] = String(route).split("?");
-  if (!/^\/[a-zA-Z0-9_{}\-/]+$/.test(routePath) || (routeQuery && !/^[a-zA-Z0-9_=%&.\-]+$/.test(routeQuery))) throw new Error("Ungültiger API-Pfad.");
+  if (!/^\/[a-zA-Z0-9_{},\-/]+$/.test(routePath) || (routeQuery && !/^[a-zA-Z0-9_=%&.\-]+$/.test(routeQuery))) throw new Error("Ungültiger API-Pfad.");
   const response = await fetch(LAUT_API + route, {
     method,
     headers: { Authorization: `Bearer ${token}`, Origin: "LautfmMCP", Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
@@ -110,9 +110,18 @@ function registerLautHandlers() {
     if(!response.ok) throw new Error(data?.messages||data?.message||data?.error||`Upload-API Fehler ${response.status}`);
     return data;
   });
+  ipcMain.handle("laut:tracks-by-ids", (_e, { stationId, trackIds }) => {
+    if (!Array.isArray(trackIds) || !trackIds.length || trackIds.length > 100) throw new Error("Bitte 1 bis 100 Track-IDs übergeben.");
+    const ids = trackIds.map(safeId);
+    return lautRequest("GET", stationRoute(stationId, "/tracks/" + ids.join(",")));
+  });
   ipcMain.handle("laut:listener-stats", (_e, id) => lautRequest("GET", stationRoute(id, "/stats")));
   ipcMain.handle("laut:track-stats", (_e, { stationId, period }) => {
-    const suffix = period ? "/tracks/stats/" + (period === "24h" || /^\\d{4}-\\d{2}-\\d{2}$/.test(period) ? period : (() => { throw new Error("Ungültiger Statistikzeitraum."); })()) : "/tracks/stats";
+    let suffix = "/tracks/stats";
+    if (period) {
+      if (period !== "24h" && !/^\d{4}-\d{2}-\d{2}$/.test(String(period))) throw new Error("Ungültiger Statistikzeitraum.");
+      suffix += "/" + period;
+    }
     return lautRequest("GET", stationRoute(stationId, suffix));
   });
   ipcMain.handle("laut:schedule", (_e, id) => lautRequest("GET", stationRoute(id, "/schedule")));
