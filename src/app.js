@@ -747,7 +747,7 @@ function rrPlayNext(){
   $("musicNowPlaying").textContent="AUTO-DJ WARTET · Show Planner hat aktuell keinen Song-Block.";
   renderAutomationDesk();return;
  }
- if(rrQueue.length){const idx=rrQueue.shift();rrWrite("rr_music_queue",rrQueue);renderMusic();playTrack(idx);renderAutomationDesk();return;}
+ if(rrQueue.length){const idx=rrQueue.shift();rrWrite("rr_music_queue",rrQueue);renderMusic();playTrack(idx,rrAutoDjEnabled);renderAutomationDesk();return;}
  if(!rrAutoDjEnabled){
   $("musicNowPlaying").textContent="QUEUE BEENDET · AUTO-DJ IST AUS.";
   renderAutomationDesk();return;
