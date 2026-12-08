@@ -1,6 +1,6 @@
 {
   "name": "reckless-records-studio",
-  "version": "0.0.1539",
+  "version": "0.0.1540",
   "description": "Reckless Records Studio - Windows desktop app",
   "main": "main.cjs",
   "scripts": {
@@ -46,8 +46,7 @@
     ]
   },
   "dependencies": {
-    "electron-updater": "^6.3.9",
-    "@base44/sdk": "^0.8.20"
+    "electron-updater": "^6.3.9"
   },
   "repository": {
     "type": "git",
