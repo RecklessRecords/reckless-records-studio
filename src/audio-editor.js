@@ -445,6 +445,10 @@ function stopSources() {
     try { source.disconnect(); } catch (_) {}
   }
   activeSources = [];
+  if (activeMasterNode) {
+    try { activeMasterNode.disconnect(); } catch (_) {}
+    activeMasterNode = null;
+  }
 }
 
 function pausePlayback() {
