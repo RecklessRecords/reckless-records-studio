@@ -690,9 +690,9 @@ async function saveProject(autosave = false) {
 }
 
 async function loadProject() {
-  if (autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = null; }
   const id = $('aepProjectSelect').value;
   if (!id) { status('BITTE EIN GESPEICHERTES PROJEKT AUSWÄHLEN.', true); return; }
+  if (autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = null; }
   stopPlayback(true);
   try {
     const project = await dbGet(STORE_PROJECTS, id);
@@ -715,9 +715,15 @@ async function loadProject() {
   }
 }
 
-function newProject() {
+async function newProject() {
+  if (tracks.length && !confirm('Neues Projekt starten? Das aktuelle Projekt wird vorher automatisch lokal gesichert.')) return;
+  try {
+    if (tracks.length || currentProjectId) await saveProject(true);
+  } catch (error) {
+    status('PROJEKT KANN NICHT GESICHERT WERDEN · ' + error.message, true);
+    return;
+  }
   if (autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = null; }
-  if (tracks.length && !confirm('Neues Projekt starten? Bitte vorher speichern. Das aktuelle Projekt bleibt gespeichert, wenn es bereits gesichert wurde.')) return;
   stopPlayback(true);
   tracks = [];
   currentProjectId = null;
