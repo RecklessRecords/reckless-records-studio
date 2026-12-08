@@ -384,8 +384,18 @@
     </section>
     <section class="page" id="radiostats">
       <div class="eyebrow">BROADCAST INTELLIGENCE / LOCAL ANALYTICS</div><h1>RADIO <span>ANALYTICS</span></h1><p class="sub">Lokale Auswertung von Wiedergaben, Programmzeiten, Rotation und Kampagnen.</p>
-      <div class="admin-stats" id="radioKpis"></div><div class="studio-grid"><div class="panel"><div class="panel-title">PLAY HISTORY</div><div id="radioHistory" class="itemlist"></div></div><div class="panel"><div class="panel-title">PROGRAMMÜBERSICHT</div><div id="radioShowStats" class="itemlist"></div></div></div>
-      <p class="muted tiny">Diese Werte basieren auf den in dieser App protokollierten Aktionen. Sie sind keine laut.fm-Hörerreichweiten oder extern bestätigten Stream-Statistiken.</p>
+      <div class="row analytics-toolbar"><div class="statusline" id="analyticsUpdated">ANALYTICS · NOCH NICHT AKTUALISIERT</div><button class="glowbtn" type="button" id="analyticsRefresh">ALLE QUELLEN AKTUALISIEREN ↻</button></div>
+      <div class="admin-stats" id="radioKpis"></div>
+      <div class="analytics-source-grid">
+        <div class="panel"><div class="panel-title">LAUT.FM RADIOADMIN · ECHTE HÖRERSTATISTIK</div><div class="analytics-source-status" id="lautAdminAnalyticsStatus">RADIOADMIN-TOKEN PRÜFEN …</div><div class="analytics-metrics" id="lautAdminMetrics"></div><div class="analytics-subtitle">HÖRERVERLAUF / SWITCH-ONS / HÖRSTUNDEN</div><div id="lautAdminHistory" class="itemlist"></div><div class="analytics-subtitle">TRACK-STATISTIK HEUTE</div><div id="lautTrackAnalytics" class="itemlist"></div><p class="muted tiny">Diese Werte kommen aus der authentifizierten Radioadmin-API. Historische Daten hängen von der laut.fm-Verfügbarkeit ab.</p></div>
+        <div class="panel"><div class="panel-title">LAUT.FM · ÖFFENTLICHE LIVE-DATEN</div><div class="analytics-source-status" id="lautPublicAnalyticsStatus">WIRD GELADEN …</div><div class="analytics-metrics" id="lautPublicMetrics"></div><div class="analytics-subtitle">LETZTE TITEL</div><div id="lautPublicHistory" class="itemlist"></div></div>
+      </div>
+      <div class="analytics-source-grid">
+        <div class="panel"><div class="panel-title">RADIOREG · STREAM-PROFIL</div><div class="analytics-source-status" id="radioRegStatus">SUCHE RECKLESSRECORDS …</div><div class="analytics-metrics" id="radioRegMetrics"></div><div class="analytics-subtitle">SONG-HISTORIE</div><div id="radioRegHistory" class="itemlist"></div><div class="analytics-subtitle">COMMUNITY-VOTES</div><div id="radioRegVotes" class="itemlist"></div></div>
+        <div class="panel"><div class="panel-title">RECKLESS RECORDS · EXTERNE PLATTFORMEN</div><p class="muted tiny">Öffentliche Einträge und Verlinkungen. Plattformen ohne offizielle Daten-API werden nicht als Live-Statistik ausgegeben.</p><div id="recklessExternalSources" class="external-source-list"></div></div>
+      </div>
+      <div class="studio-grid"><div class="panel"><div class="panel-title">STUDIO PLAY HISTORY</div><div id="radioHistory" class="itemlist"></div></div><div class="panel"><div class="panel-title">SHOW PLANNER / PROGRAMMÜBERSICHT</div><div id="radioShowStats" class="itemlist"></div></div></div>
+      <p class="muted tiny">Studio-Wiedergaben, laut.fm-Reichweite und Drittanbieter-Daten bleiben getrennt. Es werden keine externen Hörerzahlen geschätzt oder als gemessene Werte dargestellt.</p>
     </section>
     <section class="page" id="finance">
       <div class="finance-head"><div><div class="eyebrow">FINANCES / INCOME & EXPENSES</div><h1>FINANCES</h1><p class="sub">Private Finanzverwaltung für Reckless Records · nur Owner und Admins</p></div><div class="finance-actions"><button class="mini" id="financeAssignInvoice"># RECHNUNGSNR. ZUWEISEN</button><button class="mini" id="financeTemplate">⚙ VORLAGEN</button><button class="glowbtn" id="financeNewEntry">＋ NEUER EINTRAG</button></div></div>
