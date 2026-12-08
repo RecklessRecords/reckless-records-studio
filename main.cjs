@@ -110,6 +110,11 @@ function registerLautHandlers() {
     if(!response.ok) throw new Error(data?.messages||data?.message||data?.error||`Upload-API Fehler ${response.status}`);
     return data;
   });
+  ipcMain.handle("laut:listener-stats", (_e, id) => lautRequest("GET", stationRoute(id, "/stats")));
+  ipcMain.handle("laut:track-stats", (_e, { stationId, period }) => {
+    const suffix = period ? "/tracks/stats/" + (period === "24h" || /^\\d{4}-\\d{2}-\\d{2}$/.test(period) ? period : (() => { throw new Error("Ungültiger Statistikzeitraum."); })()) : "/tracks/stats";
+    return lautRequest("GET", stationRoute(stationId, suffix));
+  });
   ipcMain.handle("laut:schedule", (_e, id) => lautRequest("GET", stationRoute(id, "/schedule")));
   ipcMain.handle("laut:update-schedule", (_e, { stationId, schedule }) => lautRequest("PATCH", stationRoute(stationId, "/schedule"), schedule));
 }
