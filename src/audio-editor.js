@@ -261,7 +261,7 @@ function render() {
     return '<div class="aep-track" draggable="true" data-track-id="' + track.id + '">' +
       '<div class="aep-track-gutter">' +
         '<div class="aep-track-title"><span class="aep-track-number">' + String(index + 1).padStart(2, '0') + '</span><b title="' + escapeHtml(track.name) + '">' + escapeHtml(track.name) + '</b></div>' +
-        '<div class="aep-track-buttons"><button class="mini ' + (track.muted ? 'is-on' : '') + '" data-action="mute" data-id="' + track.id + '" type="button">M</button><button class="mini ' + (track.solo ? 'is-on' : '') + '" data-action="solo" data-id="' + track.id + '" type="button">S</button><button class="danger-mini" data-action="remove" data-id="' + track.id + '" type="button">×</button></div>' +
+        '<div class="aep-track-buttons"><button class="mini ' + (track.muted ? 'is-on' : '') + '" data-action="mute" data-id="' + track.id + '" type="button" title="Stumm">M</button><button class="mini ' + (track.solo ? 'is-on' : '') + '" data-action="solo" data-id="' + track.id + '" type="button" title="Solo">S</button><button class="mini" data-action="split" data-id="' + track.id + '" type="button" title="Clip am Abspielkopf teilen">SPLIT</button><button class="danger-mini" data-action="remove" data-id="' + track.id + '" type="button" title="Spur entfernen">×</button></div>' +
         '<div class="aep-track-file">' + formatTime(track.duration) + ' · ' + (track.size / 1048576).toFixed(1) + ' MB</div>' +
       '</div>' +
       '<div class="aep-track-lane">' +
@@ -304,6 +304,29 @@ function bindTrackEvents() {
         tracks = tracks.filter((item) => item.id !== track.id);
       } else if (button.dataset.action === 'mute') track.muted = !track.muted;
       else if (button.dataset.action === 'solo') track.solo = !track.solo;
+      else if (button.dataset.action === 'split') {
+        const timelineEnd = track.offset + (track.trimEnd - track.trimStart);
+        if (playhead <= track.offset + 0.05 || playhead >= timelineEnd - 0.05) {
+          status('TEILEN NICHT MÖGLICH · Abspielkopf muss innerhalb des Clips liegen.', true);
+          return;
+        }
+        stopPlayback(false);
+        const sourceSplit = track.trimStart + (playhead - track.offset);
+        const rightClip = {
+          ...track,
+          id: crypto.randomUUID(),
+          name: track.name + ' (2)',
+          offset: playhead,
+          trimStart: sourceSplit,
+          fadeIn: 0
+        };
+        track.trimEnd = sourceSplit;
+        track.fadeOut = 0;
+        tracks.splice(tracks.indexOf(track) + 1, 0, rightClip);
+        render();
+        status('CLIP GETEILT · ' + track.name + ' bei ' + formatTime(playhead));
+        return;
+      }
       render();
     });
   });
@@ -677,6 +700,20 @@ function init() {
     if (isPlaying) stopPlayback(false);
     playhead = Number(event.target.value);
     renderTransport();
+  });
+  $('aepRuler').addEventListener('click', (event) => {
+    if (isPlaying) stopPlayback(false);
+    const rect = $('aepRuler').getBoundingClientRect();
+    playhead = Math.max(0, (event.clientX - rect.left) / pixelsPerSecond);
+    playhead = Math.min(playhead, projectDuration());
+    renderTransport();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (!$('audioeditor')?.classList.contains('active')) return;
+    if (event.code !== 'Space' || event.repeat || event.target.closest('input,textarea,select,button,[contenteditable="true"]')) return;
+    event.preventDefault();
+    if (isPlaying) pausePlayback();
+    else play();
   });
   $('aepZoom').addEventListener('input', (event) => {
     pixelsPerSecond = Number(event.target.value) || DEFAULT_ZOOM;
