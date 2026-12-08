@@ -696,7 +696,7 @@ async function playTrack(index, autoStart=false){
 }
 $("musicForm")?.addEventListener("submit",async e=>{
  e.preventDefault();
- const files=Array.from($("musicFile")?.files||[]).filter(file=>file.type.startsWith("audio/")||/\.(mp3|wav|m4a|aac|ogg|flac|aiff?)$/i.test(file.name));
+ const files=[...Array.from($("musicFile")?.files||[]),...Array.from($("musicFolder")?.files||[])].filter((file,index,array)=>array.findIndex(other=>other.name===file.name&&other.size===file.size&&other.lastModified===file.lastModified)===index).filter(file=>file.type.startsWith("audio/")||/\.(mp3|wav|m4a|aac|ogg|flac|aiff?)$/i.test(file.name));
  if(!files.length){alert("Bitte mindestens eine Audiodatei oder einen Musikordner auswählen.");return;}
  const tooLarge=files.filter(file=>file.size>100*1024*1024);
  if(tooLarge.length){alert(tooLarge.length+" Datei(en) überschreiten das 100-MB-Limit und werden übersprungen.");}
