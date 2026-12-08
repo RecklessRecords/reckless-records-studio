@@ -406,6 +406,13 @@ function stopSources() {
   activeSources = [];
 }
 
+function pausePlayback() {
+  if (!isPlaying || !audioContext) return;
+  playhead = playbackOrigin + Math.max(0, audioContext.currentTime - playbackStartedAt);
+  stopPlayback(false);
+  status('PAUSE · Abspielposition bei ' + formatTime(playhead));
+}
+
 function stopPlayback(reset = false) {
   if (animationFrame) cancelAnimationFrame(animationFrame);
   animationFrame = 0;
@@ -663,6 +670,7 @@ function init() {
   $('aepLoadProject').addEventListener('click', loadProject);
   $('aepNewProject').addEventListener('click', newProject);
   $('aepPlay').addEventListener('click', play);
+  $('aepPause').addEventListener('click', pausePlayback);
   $('aepStop').addEventListener('click', () => { stopPlayback(true); status('STOP · Abspielposition zurückgesetzt.'); });
   $('aepPlayhead').addEventListener('input', (event) => {
     if (isPlaying) stopPlayback(false);
