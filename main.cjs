@@ -110,6 +110,11 @@ function registerLautHandlers() {
     if(!response.ok) throw new Error(data?.messages||data?.message||data?.error||`Upload-API Fehler ${response.status}`);
     return data;
   });
+  ipcMain.handle("laut:tracks-by-ids", (_e, { stationId, trackIds }) => {
+    if (!Array.isArray(trackIds) || !trackIds.length || trackIds.length > 100) throw new Error("Bitte 1 bis 100 Track-IDs übergeben.");
+    const ids = trackIds.map(safeId);
+    return lautRequest("GET", stationRoute(stationId, "/tracks/" + ids.join(",")));
+  });
   ipcMain.handle("laut:listener-stats", (_e, id) => lautRequest("GET", stationRoute(id, "/stats")));
   ipcMain.handle("laut:track-stats", (_e, { stationId, period }) => {
     let suffix = "/tracks/stats";
