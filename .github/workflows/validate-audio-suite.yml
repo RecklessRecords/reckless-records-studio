@@ -1,6 +1,15 @@
 name: Validate Audio Production Suite
 
 on:
+  push:
+    branches:
+      - "feature/audio-production-suite-*"
+    paths:
+      - "src/**"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.js"
+      - ".github/workflows/validate-audio-suite.yml"
   pull_request:
     branches:
       - main
