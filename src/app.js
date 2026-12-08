@@ -764,12 +764,17 @@ async function rrCrossfadeToPrepared(){
     if(p>=1){clearInterval(rrCrossfadeTimer);outgoing.pause();outgoing.volume=1;incoming.volume=1;resolve();}
    },30);});
   }
+  if(rrCurrentPlayout)rrLogBroadcastEvent("TRACK_FINISHED",{title:rrCurrentPlayout.title,artist:rrCurrentPlayout.artist,duration_seconds:Number.isFinite(outgoing.duration)?Math.round(outgoing.duration):null,played_seconds:Math.round(outgoing.currentTime||0),transitioned:true});
   rrActiveAudio=incoming;
-  rrCurrentPlayout={title:track.title,artist:track.artist,startedAt:new Date().toISOString()};
+  const playedAt=new Date().toISOString();
+  rrCurrentPlayout={title:track.title,artist:track.artist,startedAt:playedAt};
   $("musicNowPlaying").textContent="ON AIR · "+track.title+" — "+track.artist;
-  rrLogBroadcastEvent("TRACK_STARTED",{title:track.title,artist:track.artist,deck:"B"});
+  const event={track_id:track.cloudId||null,title:track.title,artist:track.artist,played_at:playedAt,source:"Studio Playout"};
+  rrLogBroadcastEvent("TRACK_STARTED",{title:track.title,artist:track.artist,deck:incoming===rrAudio?"A":"B"});
+  rrHistory.unshift({title:track.title,artist:track.artist,playedAt,source:event.source});rrHistory=rrHistory.slice(0,500);rrWrite("rr_play_history",rrHistory);
+  if(rrCloudReady())fetch(SUPABASE_URL+"/rest/v1/play_events",{method:"POST",headers:{...rrAuthHeaders(),"Content-Type":"application/json"},body:JSON.stringify(event)}).catch(()=>{});
   rrPreparedDeck=outgoing;rrPreparedTrack=null;
-  const status=$("dualDeckStatus");if(status)status.textContent="DECK B ON AIR · DECK A FREI";
+  const status=$("dualDeckStatus");if(status)status.textContent=(incoming===rrAudio?"DECK A":"DECK B")+" ON AIR · "+(outgoing===rrAudio?"DECK A":"DECK B")+" FREI";
   renderAutomationDesk();
  }catch(error){incoming.pause();incoming.volume=0;const status=$("dualDeckStatus");if(status)status.textContent="ÜBERBLENDUNG FEHLGESCHLAGEN · "+error.message;}
 }
