@@ -8,12 +8,14 @@ The Audio Production Suite adds a first local-first multitrack production worksp
 - Import multiple local audio files and decode them for waveform display.
 - Import existing private music-library tracks through the Studio's approved library bridge.
 - Arrange clips on a multitrack timeline by dragging them horizontally.
+- Split a clip at the playhead and jump to a position by clicking the timeline ruler.
+- Spacebar toggles play/pause while the Audio Production page is active.
 - Reorder tracks vertically with drag and drop.
 - Non-destructive start offset, trim-in, trim-out, gain, fade-in, and fade-out controls.
 - Mute and solo controls.
 - Real-time multitrack playback using the Web Audio API.
 - Save and reopen project metadata and source files in IndexedDB.
-- Render a stereo PCM WAV mixdown (up to 15 minutes).
+- Render a stereo PCM WAV mixdown (up to 15 minutes) with peak protection before 16-bit PCM encoding.
 - Add a rendered WAV mixdown back to the existing music library. If signed in, the current library bridge uploads it to the private Supabase bucket; otherwise it is saved locally.
 
 ### Storage and operational boundaries
