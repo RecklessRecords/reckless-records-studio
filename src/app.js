@@ -739,9 +739,10 @@ async function rrPrepareNextDeck(){
  if(!rrQueue.length){$("musicNowPlaying").textContent="NEXT DECK · ZUERST TITEL IN DIE QUEUE LEGEN.";return;}
  try{
   const index=rrQueue[0],track=rrTracks[index];if(!track)throw new Error("Queue-Titel nicht gefunden.");
+  const targetDeck=rrActiveAudio===rrAudio?rrDeckB:rrAudio;
   const url=await rrTrackUrl({...track,_index:index});
-  rrDeckB.pause();rrDeckB.src=url;rrDeckB.currentTime=0;rrDeckB.volume=0;rrDeckB.load();
-  rrPreparedDeck=rrDeckB;rrPreparedTrack={index,track};
+  targetDeck.pause();targetDeck.src=url;targetDeck.currentTime=0;targetDeck.volume=0;targetDeck.load();
+  rrPreparedDeck=targetDeck;rrPreparedTrack={index,track};
   const label=$("dualDeckStatus");if(label)label.textContent="DECK B BEREIT · "+track.title+" — "+track.artist;
  }catch(error){const label=$("dualDeckStatus");if(label)label.textContent="DECK B FEHLER · "+error.message;}
 }
