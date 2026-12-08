@@ -38,16 +38,18 @@ async function supabaseRequest(path, options={}){
 }
 
 function rrDecodeShowNotes(value){
- const raw=String(value||""),match=raw.match(/\n?\[\[RR_TRACK_V1:([^\]]+)\]\]$/);
+ const raw=String(value||""),match=raw.match(/\n?\[\[(?:RR_SHOW_V2|RR_TRACK_V1):([^\]]+)\]\]$/);
  if(!match)return {notes:raw};
  try{return {...JSON.parse(decodeURIComponent(match[1])),notes:raw.slice(0,match.index).trimEnd()};}
  catch{return {notes:raw};}
 }
 function rrEncodeShowNotes(show){
  const base=String(show.notes||"");
- if(!show.trackId)return base||null;
- const meta={trackId:String(show.trackId),trackTitle:show.trackTitle||"",trackArtist:show.trackArtist||"",trackDurationSeconds:show.trackDurationSeconds||null};
- return base+"\n[[RR_TRACK_V1:"+encodeURIComponent(JSON.stringify(meta))+"]]";
+ const meta={};
+ if(show.trackId){meta.trackId=String(show.trackId);meta.trackTitle=show.trackTitle||"";meta.trackArtist=show.trackArtist||"";meta.trackDurationSeconds=show.trackDurationSeconds||null;}
+ if(show.mediaPath){meta.mediaPath=String(show.mediaPath);meta.mediaTitle=show.mediaTitle||"";meta.mediaKind=show.mediaKind||"";}
+ if(!Object.keys(meta).length)return base||null;
+ return base+"\n[[RR_SHOW_V2:"+encodeURIComponent(JSON.stringify(meta))+"]]";
 }
 async function syncCloudShows(markLocalChanges=false){
  if(!supabaseSession?.access_token)return;
