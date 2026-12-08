@@ -70,6 +70,45 @@ function registerLautHandlers() {
   ipcMain.handle("laut:delete-playlist", (_e, { stationId, playlistId }) => lautRequest("DELETE", stationRoute(stationId, `/playlists/${safeId(playlistId)}`)));
   ipcMain.handle("laut:add-track", (_e, { stationId, playlistId, trackId }) => lautRequest("POST", stationRoute(stationId, `/playlists/${safeId(playlistId)}`), { track_id: safeId(trackId) }));
   ipcMain.handle("laut:remove-track", (_e, { stationId, playlistId, trackId }) => lautRequest("DELETE", stationRoute(stationId, `/playlists/${safeId(playlistId)}/entries/${safeId(trackId)}`)));
+  ipcMain.handle("laut:search-tracks", (_e, { stationId, query }) => {
+    const q=String(query||"").trim(); if(!q) throw new Error("Suchbegriff fehlt.");
+    return lautRequest("GET",stationRoute(stationId,"/tracks")+"?title="+encodeURIComponent(q));
+  });
+  ipcMain.handle("laut:update-track", (_e,{stationId,trackId,title,artist,album,genre})=>{
+    const body={}; for(const [k,v] of Object.entries({title,artist,album,genre})) if(typeof v==="string"&&v.trim()) body[k]=v.trim();
+    if(!Object.keys(body).length) throw new Error("Keine Änderungen angegeben.");
+    return lautRequest("PATCH",stationRoute(stationId,`/tracks/${safeId(trackId)}`),body);
+  });
+  ipcMain.handle("laut:move-track",async(_e,{stationId,fromPlaylistId,toPlaylistId,trackId})=>{
+    const from=safeId(fromPlaylistId),to=safeId(toPlaylistId),track=safeId(trackId);
+    if(from===to) throw new Error("Quell- und Ziel-Playlist sind identisch.");
+    await lautRequest("POST",stationRoute(stationId,`/playlists/${to}`),{track_id:track});
+    try{await lautRequest("DELETE",stationRoute(stationId,`/playlists/${from}/entries/${track}`));}
+    catch(e){throw new Error("Track wurde hinzugefügt, aber nicht aus der Quelle entfernt: "+e.message);}
+    return {ok:true};
+  });
+  ipcMain.handle("laut:reorder-tracks",async(_e,{stationId,playlistId,trackIds})=>{
+    const sid=safeId(stationId),pid=safeId(playlistId);
+    if(!Array.isArray(trackIds)||trackIds.length>500||trackIds.some(x=>!Number.isInteger(Number(x))||Number(x)<1)) throw new Error("Ungültige Reihenfolge.");
+    const ids=trackIds.map(Number); if(new Set(ids).size!==ids.length) throw new Error("Doppelte Tracks können nicht sortiert werden.");
+    const route=stationRoute(sid,`/playlists/${pid}`),current=await lautRequest("GET",route);
+    const old=(current.entries||[]).map(x=>Number(x.track_id));
+    if(old.length!==ids.length||old.some(x=>!ids.includes(x))) throw new Error("Playlist hat sich geändert. Bitte neu laden.");
+    for(const id of old) await lautRequest("DELETE",stationRoute(sid,`/playlists/${pid}/entries/${id}`));
+    let done=0; try{for(const id of ids){await lautRequest("POST",route,{track_id:id});done++;}}
+    catch(e){throw new Error(`Reihenfolge nur teilweise gespeichert (${done}/${ids.length}). Bitte Playlist prüfen: ${e.message}`);}
+    return {ok:true,count:done};
+  });
+  ipcMain.handle("laut:upload-track",async(_e,{stationId,bytes,fileName,mimeType,title,artist})=>{
+    const sid=safeId(stationId); if(!bytes||!/\\.mp3$/i.test(fileName||"")) throw new Error("Bitte eine MP3-Datei auswählen.");
+    const buffer=Buffer.from(bytes); if(buffer.length>100*1024*1024) throw new Error("Datei ist größer als 100 MB.");
+    const form=new FormData(); form.append("file",new Blob([buffer],{type:mimeType||"audio/mpeg"}),fileName);
+    if(title) form.append("title",String(title)); if(artist) form.append("artist",String(artist));
+    const response=await fetch(LAUT_API+stationRoute(sid,"/tracks"),{method:"POST",headers:{Authorization:`Bearer ${readLautToken()}`,Origin:"LautfmMCP",Accept:"application/json"},body:form});
+    const raw=await response.text(); let data=null; try{data=raw?JSON.parse(raw):null;}catch{data=raw;}
+    if(!response.ok) throw new Error(data?.messages||data?.message||data?.error||`Upload-API Fehler ${response.status}`);
+    return data;
+  });
   ipcMain.handle("laut:schedule", (_e, id) => lautRequest("GET", stationRoute(id, "/schedule")));
   ipcMain.handle("laut:update-schedule", (_e, { stationId, schedule }) => lautRequest("PATCH", stationRoute(stationId, "/schedule"), schedule));
 }
