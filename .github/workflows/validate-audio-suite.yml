@@ -5,6 +5,7 @@ on:
     branches:
       - "feature/audio-production-suite-*"
       - "feature/ai-jingle-studio-*"
+      - "feature/broadcast-automation-*"
     paths:
       - "src/**"
       - "supabase/**"
@@ -16,6 +17,7 @@ on:
     branches:
       - main
       - "feature/audio-production-suite-*"
+      - "feature/ai-jingle-studio-*"
     paths:
       - "src/**"
       - "supabase/**"
