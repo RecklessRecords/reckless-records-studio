@@ -195,7 +195,7 @@ async function createWindow() {
     if (input.control && input.shift && input.key.toLowerCase() === "i") win.webContents.toggleDevTools();
   });
   win.loadURL(`http://127.0.0.1:${port}/`).catch(error => writeStartupLog(`loadURL: ${error.stack || error}`));
-  win.once("ready-to-show", () => win.show());
+  win.once("ready-to-show", () => { if (!win.isMaximized()) win.maximize(); win.show(); });
   win.on("closed", () => { win = null; });
 }
 
@@ -209,6 +209,7 @@ function openWebsiteWindow() {
     parent: win || undefined,
     backgroundColor: "#09090c",
     title: "Reckless Records · Website & Admin",
+    show: false,
     autoHideMenuBar: true,
     webPreferences: {
       contextIsolation: true,
@@ -221,6 +222,7 @@ function openWebsiteWindow() {
     if (url.startsWith("https://")) shell.openExternal(url);
     return { action: "deny" };
   });
+  websiteWin.once("ready-to-show", () => { if (websiteWin && !websiteWin.isDestroyed()) { websiteWin.maximize(); websiteWin.show(); } });
   websiteWin.loadURL("https://recklessrecords.base44.app/Home");
   return { ok: true, reused: false };
 }

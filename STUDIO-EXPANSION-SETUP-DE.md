@@ -1,5 +1,12 @@
 # Reckless Records Studio – Erweiterte Cloud- und Audiofunktionen
 
+## Desktop-Layout · Version 0.0.1554
+
+- Das Studio-Hauptfenster startet beim Öffnen maximiert.
+- Das separate Website-/Admin-Fenster startet ebenfalls maximiert.
+- Der zentrale Inhaltsbereich und alle Seiten nutzen die verfügbare Fensterbreite statt eines begrenzten, mittig stehenden Layouts.
+- Der laut.fm-Control-Bereich erhält auf breiten Monitoren eine flexible Zweispaltenaufteilung; auf schmaleren Fenstern wechselt er in eine Spalte.
+
 ## MFA-Fehlerbehebung · Version 0.0.1553
 
 - Der TOTP-Setup-Ablauf erstellt jetzt unmittelbar vor jeder Verifikation eine frische Supabase-Challenge und übergibt deren ID zusammen mit dem 6-stelligen Code.
