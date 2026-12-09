@@ -846,78 +846,77 @@ async function runRadioProducer(){
  const date=$("producerDate")?.value||selectedDate;
  const parse=value=>{const [h,m]=String(value||"").split(":").map(Number);return h*60+m;};
  const start=parse($("producerStart")?.value||"18:00"),end=parse($("producerEnd")?.value||"22:00");
- if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end>1440||end<=start){if(status)status.textContent="UNGÜLTIGES ZEITFENSTER · Start und Ende prüfen.";return;}
+ if(!Number.isInteger(start)||!Number.isInteger(end)||start<0||end>1440||end<=start){if(status)status.textContent="UNGÜLTIGES ZEITFENSTER · Start und Ende prüfen.";return;}
  const brief=$("producerBrief")?.value.trim()||"";
+ if(brief.length<8){if(status)status.textContent="BITTE EIN KURZES SENDUNGS-BRIEFING EINGEBEN.";return;}
  const title=$("producerTitle")?.value.trim()||"Reckless Records Live";
  const currentDay=shows.filter(x=>x.date===date);
- if(currentDay.length&&!confirm("Der Producer ersetzt "+currentDay.length+" vorhandene Blöcke am "+date+". Andere Tage bleiben erhalten. Fortfahren?"))return;
- if(button)button.disabled=true;if(status)status.textContent="ANALYSIERE MUSIKBIBLIOTHEK, JINGLES UND AKTIVE WERBEKAMPAGNEN …";
+ if(currentDay.length&&!confirm("Der AI Producer ersetzt "+currentDay.length+" vorhandene Blöcke am "+date+". Andere Tage bleiben erhalten. Fortfahren?"))return;
+ if(button)button.disabled=true;
+ if(status)status.textContent="AI RADIO PRODUCER ANALYSIERT BRIEFING UND INVENTAR …";
  try{
-  if(supabaseSession?.access_token)await loadPrivateJingles();
+  if(!supabaseSession?.access_token)throw new Error("Bitte zuerst im Studio anmelden.");
+  await loadPrivateJingles();
   const assets=Array.isArray(privateJingles)?privateJingles:[];
-  const stationJingles=assets.filter(x=>/station/i.test(String(x.alt_text||""))||(/final/i.test(String(x.alt_text||""))&&!/advertising|werbung/i.test(String(x.alt_text||""))));
+  const stationJingles=assets.filter(x=>(/station/i.test(String(x.alt_text||""))||/final/i.test(String(x.alt_text||"")))&&!/advertising|werbung/i.test(String(x.alt_text||"")));
   const advertising=assets.filter(x=>/advertising|werbung/i.test(String(x.alt_text||"")));
   const activeCampaigns=rrAds.filter(x=>["Aktiv","Freigegeben"].includes(x.status)&&x.mediaPath&&date>=x.start&&date<=x.end);
-  const genreWords=["rock","pop","electronic","edm","dance","house","hip-hop","hip hop","rap","metal","indie","alternative","punk","soul","r&b","country"];
-  const wantedGenres=genreWords.filter(word=>brief.toLowerCase().includes(word));
-  let trackPool=wantedGenres.length?rrTracks.filter(t=>wantedGenres.some(word=>(String(t.genre||"")+" "+String(t.playlist||"")).toLowerCase().includes(word))):rrTracks.slice();
-  if(!trackPool.length)trackPool=rrTracks.slice();
-  const trackSource=trackPool.length?trackPool:rrTracks;
-  let trackIndex=0,jingleIndex=0,advertIndex=0,moderationCount=0;
-  const generated=[];
-  const toTime=minute=>String(Math.floor(minute/60)%24).padStart(2,"0")+":"+String(Math.floor(minute%60)).padStart(2,"0");
-  const add=(titleText,type,minute,duration,extra={})=>generated.push({title:titleText,type,time:toTime(minute),date,duration,host:title,saved:Date.now(),...extra});
-  const songDuration=track=>{const sec=Number(track?.duration_seconds||track?.durationSeconds||track?.duration);return Number.isFinite(sec)&&sec>0?Math.max(2,Math.min(7,Math.round(sec/60))):4;};
-  const fillMusic=(from,to)=>{
-   let cursor=from;
-   while(cursor+2<=to){
-    const track=trackSource.length?trackSource[trackIndex++%trackSource.length]:null;
-    const remaining=to-cursor,duration=Math.min(track?songDuration(track):4,remaining);
-    if(track){
-     const block=rrPlannerSongBlock(track,toTime(cursor));
-     block.date=date;block.host="Auto-DJ · "+title;block.duration=duration;
-     generated.push(block);
-    }else add("Musikbibliothek befüllen","Song",cursor,duration,{host:"Auto-DJ · Kein Track importiert"});
-    cursor+=duration;
+  const tracks=rrTracks.map(track=>{
+   const id=rrPlannerTrackKey(track);
+   const seconds=Number(track.duration_seconds||track.durationSeconds||track.duration);
+   return {
+    id,title:track.title||track.file_name||"Unbekannter Titel",artist:track.artist||"",
+    genre:track.genre||"",playlist:track.playlist||"",rotation:track.rotation||"B",
+    duration_min:Number.isFinite(seconds)&&seconds>0?Math.max(1,Math.ceil(seconds/60)):4
+   };
+  }).filter(track=>track.id);
+  if(!tracks.length)throw new Error("Keine Cloud-/IndexedDB-Tracks mit einer gültigen Track-ID gefunden. Bitte die Musikbibliothek aktualisieren.");
+  const response=await fetch(SUPABASE_URL+"/functions/v1/radio-producer",{
+   method:"POST",
+   headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:"Bearer "+supabaseSession.access_token,"Content-Type":"application/json"},
+   body:JSON.stringify({
+    brief,title,date,start_minute:start,end_minute:end,
+    top_hour:$("producerNews")?.checked===true,
+    commercial_breaks:$("producerBreaks")?.checked===true,
+    moderation:$("producerModeration")?.checked===true,
+    tracks,
+    jingles:stationJingles.map(asset=>({id:asset.id,title:asset.file_name,kind:"station"})),
+    advertisements:advertising.map(asset=>({id:asset.id,title:asset.file_name,kind:"advertising"})),
+    campaigns:activeCampaigns.map(campaign=>({id:campaign.id,title:campaign.name,client:campaign.client,media_asset_id:campaign.mediaId||""}))
+   })
+  });
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(result.error||"AI Radio Producer fehlgeschlagen ("+response.status+").");
+  if(!Array.isArray(result.blocks)||!result.blocks.length)throw new Error("Der AI Producer hat keinen Sendeplan zurückgegeben.");
+  const kinds={song:"Song",moderation:"Moderation",news:"News",traffic:"Traffic",jingle:"Jingle",advertisement:"Werbung",intro:"Intro",interview:"Interview"};
+  const toTime=minute=>String(Math.floor(minute/60)%24).padStart(2,"0")+":"+String(minute%60).padStart(2,"0");
+  const assetById=new Map(assets.map(asset=>[String(asset.id),asset]));
+  const campaignById=new Map(rrAds.map(campaign=>[String(campaign.id),campaign]));
+  const generated=result.blocks.map(item=>{
+   const type=kinds[item.kind];if(!type)throw new Error("Unbekannter Blocktyp aus dem AI Producer: "+item.kind);
+   const minute=Number(item.start_minute),duration=Number(item.duration_minute);
+   if(!Number.isInteger(minute)||!Number.isInteger(duration)||minute<start||minute+duration>end||duration<1)throw new Error("Der AI Producer hat einen Block außerhalb des Zeitfensters erzeugt.");
+   const time=toTime(minute),base={title:String(item.title||type),type,time,date,duration,host:String(item.host||""),notes:String(item.note||""),saved:Date.now()};
+   if(item.kind==="song"){
+    const track=rrPlannerTrackById(item.track_id);if(!track)throw new Error("Der AI Producer hat einen Song ohne gültige Musikbibliothek-Verknüpfung ausgewählt.");
+    const song=rrPlannerSongBlock(track,time);return {...song,...base,title:song.title,trackId:rrPlannerTrackKey(track),date,duration,host:base.host||"AI Radio Producer"};
    }
-  };
-  const events=[];
-  const topHour=!!$("producerNews")?.checked,breaks=!!$("producerBreaks")?.checked,moderation=!!$("producerModeration")?.checked;
-  for(let hour=Math.floor(start/60);hour<Math.ceil(end/60);hour++){
-   const base=hour*60;
-   if(topHour&&base>=start&&base+5<=end){
-    events.push({minute:base,duration:3,items:[{title:"News · Top of the Hour",type:"News",duration:3,host:"News zur vollen Stunde"}]});
-    events.push({minute:base+3,duration:2,items:[{title:"Server-Traffic · Top of the Hour",type:"Traffic",duration:2,host:"Serverstatus / Traffic"}]});
+   if(item.kind==="jingle"){
+    const asset=assetById.get(String(item.media_asset_id||""));
+    return {...base,mediaPath:asset?.object_path||"",mediaTitle:asset?.file_name||base.title,mediaKind:"station"};
    }
-   if(moderation&&base+15>=start&&base+20<=end){
-    events.push({minute:base+15,duration:4,items:[{title:"Moderation · "+title,type:"Moderation",duration:4,host:"Moderation / Presenter"}]});
+   if(item.kind==="advertisement"){
+    const campaign=campaignById.get(String(item.campaign_id||""));
+    const asset=assetById.get(String(item.media_asset_id||""));
+    return {...base,mediaPath:campaign?.mediaPath||asset?.object_path||"",mediaTitle:campaign?.mediaTitle||asset?.file_name||base.title,mediaKind:"advertising",campaignId:campaign?.id||""};
    }
-   if(breaks){
-    for(const minute of [base+25,base+55]){
-     if(minute<start||minute+2>end)continue;
-     const jingle=stationJingles.length?stationJingles[jingleIndex++%stationJingles.length]:null;
-     const campaign=activeCampaigns.length?activeCampaigns[(advertIndex)%activeCampaigns.length]:null;
-     const advert=campaign?{object_path:campaign.mediaPath,file_name:campaign.mediaTitle||campaign.name}:advertising.length?advertising[advertIndex%advertising.length]:null;
-     advertIndex++;
-     events.push({minute,duration:2,items:[
-      {title:jingle?.file_name||"Station-Jingle · Audio zuordnen",type:"Jingle",duration:1,mediaPath:jingle?.object_path||"",mediaTitle:jingle?.file_name||"",mediaKind:"station"},
-      {title:advert?.file_name||"Werbespot · Audio zuordnen",type:"Werbung",duration:1,mediaPath:advert?.object_path||"",mediaTitle:advert?.file_name||"",mediaKind:"advertising",campaignId:campaign?.id||""}
-     ]});
-    }
-   }
-  }
-  events.sort((a,b)=>a.minute-b.minute);
-  let cursor=start;
-  if(!events.length)fillMusic(start,end);
-  for(const event of events){
-   if(event.minute<cursor)continue;
-   fillMusic(cursor,event.minute);
-   for(const item of event.items)add(item.title,item.type,event.minute+(event.items.indexOf(item)?1:0),item.duration,item);
-   cursor=event.minute+event.duration;
-  }
-  fillMusic(cursor,end);
-  if(!generated.length)throw new Error("Keine Programmblöcke konnten erzeugt werden.");
+   return base;
+  });
   generated.sort((a,b)=>minutesOf(a)-minutesOf(b));
+  for(let i=1;i<generated.length;i++){
+   const previous=generated[i-1],current=generated[i];
+   if(minutesOf(current)<minutesOf(previous)+Number(previous.duration||1))throw new Error("Der AI Producer hat eine Zeitüberschneidung erzeugt. Bitte erneut planen.");
+  }
   const preserved=shows.filter(x=>x.date!==date);
   shows.splice(0,shows.length,...preserved,...generated);
   shows.sort((a,b)=>String(a.date).localeCompare(String(b.date))||minutesOf(a)-minutesOf(b));
@@ -925,17 +924,16 @@ async function runRadioProducer(){
   rrAutoDjScheduleGuard=true;rrWrite("rr_auto_dj_schedule_guard",true);rrAutoDjLastBlockKey="";
   if($("autoDjScheduleGuard"))$("autoDjScheduleGuard").checked=true;
   render();renderAutomationDesk();
-  const genres=wantedGenres.length?wantedGenres.join(", "):"alle Genres";
   const missing=generated.filter(x=>["Jingle","Werbung"].includes(x.type)&&!x.mediaPath).length;
-  if(status)status.textContent="PRODUCER-PLAN ERSTELLT · "+generated.length+" BLÖCKE · "+genres+" · "+generated.filter(x=>x.type==="News").length+" NEWS-SLOTS · "+generated.filter(x=>x.type==="Traffic").length+" TRAFFIC-SLOTS"+(missing?" · "+missing+" AUDIO-ZUORDNUNGEN OFFEN":" · AUDIO-ZUORDNUNGEN VORHANDEN");
-  $("plannerActionStatus").textContent="Producer-Plan gespeichert · "+generated.length+" Blöcke · jeden Block frei bearbeiten.";
- }catch(error){if(status)status.textContent="PRODUCER KONNTE NICHT PLANEN · "+error.message;}
- finally{if(button)button.disabled=false;}
+  if(status)status.textContent="OPENAI AI-PRODUCER · "+generated.length+" BLÖCKE · "+(result.model||"GPT-6.2 Sol")+" · "+(result.summary||"Sendeplan erstellt.")+(missing?" · "+missing+" AUDIO-ZUORDNUNGEN OFFEN":"");
+  $("plannerActionStatus").textContent="KI-Sendeplan gespeichert · "+generated.length+" Blöcke · jeden Block frei bearbeiten.";
+ }catch(error){
+  if(status)status.textContent="AI PRODUCER NICHT VERFÜGBAR · "+error.message;
+ }finally{if(button)button.disabled=false;}
 }
 $("producerDate")?.addEventListener("focus",()=>{if(!$("producerDate").value)$("producerDate").value=selectedDate;});
 $("producerDate")?.addEventListener("change",()=>{});
 $("runRadioProducer")?.addEventListener("click",runRadioProducer);
-
 
 $("todayPlan")?.addEventListener("click",()=>{selectedDate=todayISO();clearWarning();render();$("blockDetails").textContent="HEUTE · "+new Date(selectedDate+"T12:00:00").toLocaleDateString("de-DE")+" · Tagesplan geöffnet.";});
 $("testPlan")?.addEventListener("click",()=>{const day=blocksForDay();const errors=[];for(const b of day){if(!b.title?.trim())errors.push("Block ohne Titel");if(minutesOf(b)<480||minutesOf(b)+Number(b.duration||10)>1440)errors.push(b.title+" liegt außerhalb 08:00–24:00");}for(let i=1;i<day.length;i++){if(minutesOf(day[i])<minutesOf(day[i-1])+Number(day[i-1].duration||10))errors.push("Überschneidung: "+day[i-1].title+" / "+day[i].title);}$("blockDetails").innerHTML=errors.length?'<div class="notice">PLAN-PRÜFUNG · '+errors.length+' HINWEISE</div>'+errors.map(x=>'<p class="tiny">'+esc(x)+'</p>').join(""):'<div class="statusline">PLAN-PRÜFUNG ERFOLGREICH · '+day.length+' BLÖCKE · KEINE ÜBERSCHNEIDUNGEN</div><p class="muted tiny">Dies prüft nur den lokalen Ablaufplan und schaltet nichts live.</p>';});
