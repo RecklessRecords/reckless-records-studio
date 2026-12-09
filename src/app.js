@@ -10,7 +10,7 @@ let templates = read("rr_templates");
 let studioMediaAssets=[];
 let articleImageObjectUrl=null;
 let mediaPreviewObjectUrl=null;
-function page(p){document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===p));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===p));render();if(p==="music"){renderMusic();loadCloudTracks();}if(p==="livedesk")renderLiveDesk();if(p==="adplanner")renderAds();if(p==="teamdesk")loadTeamDesk();if(p==="radiostats")loadRadioAnalytics();if(p==="station")refreshStation();if(p==="lautadmin")initLautAdmin();if(p==="production")renderProduction();if(p==="promo")renderPromos();if(p==="admin")loadAdminModule(activeAdminModule);if(p==="finance")loadFinance();if(p==="jingles"){renderBriefings();loadPrivateJingles();}if(p==="media")loadStudioMediaAssets();if(p==="articles")loadStudioMediaAssets({silent:true});if(p==="adplanner"){renderAds();loadCommercialAudioAssets();}if(p==="automation"){renderAutomationDesk();loadEmergencyAudioAssets();}}
+function page(p){document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===p));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===p));render();if(p==="music"){renderMusic();loadCloudTracks();}if(p==="livedesk")renderLiveDesk();if(p==="adplanner")renderAds();if(p==="teamdesk")loadTeamDesk();if(p==="radiostats")loadRadioAnalytics();if(p==="station")refreshStation();if(p==="lautadmin")initLautAdmin();if(p==="production")renderProduction();if(p==="promo")renderPromos();if(p==="admin")loadAdminModule(activeAdminModule);if(p==="finance")loadFinance();if(p==="jingles"){renderBriefings();loadPrivateJingles();}if(p==="media")loadStudioMediaAssets();if(p==="articles")loadStudioMediaAssets({silent:true});if(p==="adplanner"){renderAds();loadCommercialAudioAssets();}if(p==="promo"){renderPromos();loadStudioMediaAssets({silent:true}).then(renderPromoImageOptions);}if(p==="automation"){renderAutomationDesk();loadEmergencyAudioAssets();}}
 document.querySelectorAll(".nav").forEach(b=>b.onclick=()=>page(b.dataset.page));
 document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>page(b.dataset.go));
 function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
@@ -432,12 +432,45 @@ $("saveRunNotes")?.addEventListener("click",()=>{const id=$("runShowSelect").val
 
 // ---- promo planner ----
 let promos=read("rr_promos");
+function renderPromoImageOptions(){
+ const select=$("promoImageAsset");if(!select)return;
+ const current=select.value;select.innerHTML='<option value="">Kein Kampagnenbild</option>'+studioMediaAssets.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.file_name)+'</option>').join("");
+ if(studioMediaAssets.some(x=>x.id===current))select.value=current;
+}
 function renderPromos(){
- $("promoList").innerHTML=promos.length?promos.slice().reverse().map((p,rev)=>{const i=promos.length-1-rev;return `<div class="item"><strong>${esc(p.name)}</strong><small>${esc(p.channel)} · ${esc(p.date||"Termin offen")}</small><p>${esc(p.text)}</p><div class="item-actions"><button class="mini" data-copy-promo="${i}">TEXT KOPIEREN</button><button class="mini" data-delete-promo="${i}">LÖSCHEN</button></div></div>`}).join(""):'<div class="empty">Noch keine Kampagnen geplant.</div>';
+ const host=$("promoList");if(!host)return;
+ host.innerHTML=promos.length?promos.slice().reverse().map((p,rev)=>{
+  const i=promos.length-1-rev;
+  return '<div class="item promo-item">'+(p.imagePath?'<img class="promo-thumb" data-promo-thumb="'+i+'" alt="'+esc(p.imageName||p.name)+'">':"")+'<div class="promo-item-copy"><strong>'+esc(p.name)+'</strong><small>'+esc(p.channel)+' · '+esc(p.date||"Termin offen")+' · '+esc(p.status||"Entwurf")+'</small><p>'+esc(p.text)+'</p><div class="item-actions"><button class="mini" data-copy-promo="'+i+'">TEXT KOPIEREN</button><button class="mini" data-promo-status="'+i+'">STATUS ÄNDERN</button><button class="danger-mini" data-delete-promo="'+i+'">LÖSCHEN</button></div></div></div>';
+ }).join(""):'<div class="empty">Noch keine Kampagnen geplant.</div>';
  document.querySelectorAll("[data-copy-promo]").forEach(b=>b.onclick=()=>navigator.clipboard?.writeText(promos[Number(b.dataset.copyPromo)].text));
  document.querySelectorAll("[data-delete-promo]").forEach(b=>b.onclick=()=>{promos.splice(Number(b.dataset.deletePromo),1);write("rr_promos",promos);renderPromos();});
+ document.querySelectorAll("[data-promo-status]").forEach(b=>b.onclick=()=>{const p=promos[Number(b.dataset.promoStatus)],states=["Entwurf","Freigegeben","Veröffentlicht"];p.status=states[(states.indexOf(p.status||"Entwurf")+1)%states.length];write("rr_promos",promos);renderPromos();});
+ document.querySelectorAll("[data-promo-thumb]").forEach(async img=>{const p=promos[Number(img.dataset.promoThumb)];if(p?.imagePath){try{const url=await signedJingleUrl(p.imagePath);img.src=url;img.onclick=()=>openMediaPreview(url,p.imageName||p.name);}catch{img.alt="Kampagnenbild nicht verfügbar";}}});
+ renderPromoImageOptions();
 }
-$("promoForm")?.addEventListener("submit",e=>{e.preventDefault();promos.push({name:$("promoName").value,channel:$("promoChannel").value,date:$("promoDate").value,text:$("promoText").value,created:Date.now()});write("rr_promos",promos);e.target.reset();renderPromos();});
+function rrPromoCopySuggestion(){
+ const name=$("promoName").value.trim()||"Reckless Records";
+ const channel=$("promoChannel").value,brief=$("promoBrief").value.trim(),date=$("promoDate").value;
+ const dateText=date?new Date(date).toLocaleString("de-DE"):"Bald live";
+ const message=brief||"Schalte ein, entdecke neue Musik und sei bei der nächsten Sendung dabei.";
+ let result="";
+ if(channel==="Instagram"||channel==="TikTok")result="🔥 "+name+"\n\n"+message+"\n\n"+dateText+"\n\n#RecklessRecords #Radio #Live";
+ else if(channel==="Discord")result="📻 **"+name+"**\n\n"+message+"\n\n"+dateText+"\n\nSchaltet ein und seid dabei!";
+ else if(channel==="Facebook")result="📻 "+name+"\n\n"+message+"\n\nTermin: "+dateText+"\n\nReckless Records – einschalten und mitmachen!";
+ else result=name+"\n\n"+message+"\n\nTermin: "+dateText+"\n\nJetzt bei Reckless Records einschalten.";
+ $("promoText").value=result;
+ const status=$("promoStatus");if(status)status.textContent="KANAL-SPEZIFISCHER TEXTVORSCHLAG ERSTELLT · BITTE PRÜFEN UND ANPASSEN";
+}
+$("promoAssist")?.addEventListener("click",rrPromoCopySuggestion);
+$("promoClear")?.addEventListener("click",()=>{$("promoForm").reset();$("promoStatus").textContent="FORMULAR ZURÜCKGESETZT";});
+$("promoForm")?.addEventListener("submit",e=>{
+ e.preventDefault();
+ const image=studioMediaAssets.find(x=>x.id===$("promoImageAsset")?.value)||null;
+ promos.push({id:crypto.randomUUID(),name:$("promoName").value,channel:$("promoChannel").value,date:$("promoDate").value,text:$("promoText").value,imageId:image?.id||"",imagePath:image?.object_path||"",imageName:image?.file_name||"",status:$("promoDate").value?"Geplant":"Entwurf",created:Date.now()});
+ write("rr_promos",promos);e.target.reset();renderPromos();
+ const status=$("promoStatus");if(status)status.textContent="KAMPAGNE GESPEICHERT · NICHT AUTOMATISCH VERÖFFENTLICHT";
+});
 
 async function openWebsiteAdmin(){
  const status=$("websiteOpenStatus");
@@ -1045,9 +1078,10 @@ const rrWrite=(key,value)=>localStorage.setItem(key,JSON.stringify(value));
 let rrTracks=rrRead("rr_music"),rrQueue=rrRead("rr_music_queue"),rrHistory=rrRead("rr_play_history"),rrCues=rrRead("rr_cues"),rrHotkeys=rrRead("rr_hotkeys"),rrAds=rrRead("rr_ad_campaigns");
 const rrAudio=$("studioAudio");
 const rrDeckB=$("studioAudioB");let rrActiveAudio=rrAudio,rrPreparedDeck=null,rrPreparedTrack=null,rrCrossfadeTimer=null;let rrTransitionSeconds=Math.max(0,Math.min(10,Number(rrRead("rr_transition_seconds",2))));let rrFadeTimer=null;let rrAudioUrls=new Map(),rrQueueIndex=0,rrCountdownTimer=null,rrCountdownEnd=0,rrLastTrackIds=[];
-let rrAutoDjEnabled=false,rrAutoDjScheduleGuard=rrRead("rr_auto_dj_schedule_guard",false)===true,rrAutoDjAutoBreaks=rrRead("rr_auto_dj_auto_breaks",true)!==false,rrAutoDjAvoidRepeats=Math.max(0,Math.min(20,Number(rrRead("rr_auto_dj_avoid_repeats",5))||0));
+let rrAutoDjEnabled=false,rrAutoDjEmergencyOverride=false,rrAutoDjScheduleGuard=rrRead("rr_auto_dj_schedule_guard",false)===true,rrAutoDjAutoBreaks=rrRead("rr_auto_dj_auto_breaks",true)!==false,rrAutoDjAvoidRepeats=Math.max(0,Math.min(20,Number(rrRead("rr_auto_dj_avoid_repeats",5))||0));
 let rrAutoDjManualPause=false,rrAutoDjPending=false,rrAutoDjLastBlockKey="",rrAutoDjRetryAt=0;
 const rrAutoDjFailedUntil=new Map();
+let rrSafetyLastProgressAt=Date.now(),rrSafetyLastCurrentTime=0,rrSafetyLastAlertAt=0,rrSafetyLastAudio=null;
 function rrAutoDjTrackKey(track,index){return String(track?.cloudId||track?.localBlobKey||index);}
 function rrAutoDjMarkFailed(track,index,message){const key=rrAutoDjTrackKey(track,index);rrAutoDjFailedUntil.set(key,Date.now()+60000);rrLogBroadcastEvent("TRACK_ERROR",{title:track?.title||"Unbekannter Titel",artist:track?.artist||"",message:String(message||"Audio nicht verfügbar"),cooldown_seconds:60});}
 
@@ -1264,9 +1298,89 @@ function rrCurrentShowBlock(){
   .sort((a,b)=>minutesOf(b)-minutesOf(a))[0]||null;
 }
 function rrAutoDjAllowed(){
+ if(rrAutoDjEmergencyOverride)return true;
  if(!rrAutoDjScheduleGuard)return true;
  return rrCurrentShowBlock()?.type==="Song";
 }
+async function loadEmergencyAudioAssets(){
+ const select=$("autoDjEmergencyJingle");if(!select||!supabaseSession?.access_token)return;
+ try{
+  const rows=await supabaseRequest("/rest/v1/media_assets?bucket=eq.studio-media&select=id,object_path,file_name,mime_type,size_bytes,alt_text,created_at&object_path=like.jingles%25&order=created_at.desc",{headers:{Authorization:"Bearer "+supabaseSession.access_token}});
+  privateJingles=rows;
+  const preferred=rows.filter(x=>/station/i.test(String(x.alt_text||""))||/final/i.test(String(x.alt_text||"")));
+  select.innerHTML='<option value="">Jingle auswählen …</option>'+preferred.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.file_name)+'</option>').join("");
+ }catch(error){const status=$("autoDjEmergencyStatus");if(status)status.textContent="JINGLE-BIBLIOTHEK NICHT VERFÜGBAR · "+error.message;}
+}
+function rrRenderSafetyDesk(){
+ const status=$("autoDjSafetyStatus"),detail=$("autoDjSafetyDetail"),blockLabel=$("autoDjSafetyBlock"),nextLabel=$("autoDjSafetyNext");
+ const block=rrCurrentShowBlock(),now=new Date(),minute=now.getHours()*60+now.getMinutes();
+ const next=shows.filter(s=>s.date===todayISO()&&minutesOf(s)>minute).sort((a,b)=>minutesOf(a)-minutesOf(b))[0];
+ if(blockLabel)blockLabel.textContent=block?block.title:"Kein Block aktiv";
+ if(nextLabel)nextLabel.textContent=next?"Als Nächstes: "+next.time+" · "+next.title:"Keine weiteren Blöcke heute";
+ if(status)status.textContent=rrActiveAudio&&!rrActiveAudio.paused?"PLAYOUT LÄUFT":"KEINE AUDIOWIEDERGABE";
+ if(detail)detail.textContent=rrActiveAudio&&!rrActiveAudio.paused?((rrCurrentPlayout?.title||"Audio")+" · "+Math.round(rrActiveAudio.currentTime||0)+"s"):"Player bereit · Watchdog aktiv";
+ if(next&&["Jingle","Werbung"].includes(next.type)&&!next.mediaPath&&detail)detail.textContent+=" · WARNUNG: "+next.type+" ohne Audio-Datei";
+}
+async function playEmergencyJingle(){
+ const status=$("autoDjEmergencyStatus"),asset=privateJingles.find(x=>x.id===$("autoDjEmergencyJingle")?.value);
+ if(!asset){if(status)status.textContent="BITTE ZUERST EINEN NOTFALL-JINGLE AUSWÄHLEN.";return;}
+ try{
+  rrAutoDjEnabled=false;rrAutoDjEmergencyOverride=false;rrAutoDjManualPause=true;rrAutoDjPending=false;
+  rrActiveAudio?.pause();
+  const url=await signedJingleUrl(asset.object_path);
+  rrActiveAudio.src=url;rrActiveAudio.currentTime=0;rrActiveAudio.volume=1;rrActiveAudio.load();await rrActiveAudio.play();
+  rrCurrentPlayout={title:asset.file_name,artist:"NOTFALL-JINGLE",startedAt:new Date().toISOString(),kind:"emergency-jingle"};
+  $("musicNowPlaying").textContent="ON AIR · NOTFALL-JINGLE · "+asset.file_name;
+  if(status)status.textContent="NOTFALL-JINGLE LÄUFT · "+asset.file_name;
+  rrLogBroadcastEvent("EMERGENCY_JINGLE_STARTED",{file:asset.file_name});
+  renderAutomationDesk();
+ }catch(error){if(status)status.textContent="NOTFALL-JINGLE FEHLER · "+error.message;}
+}
+function startEmergencyRotation(){
+ rrAutoDjEmergencyOverride=true;rrAutoDjEnabled=true;rrAutoDjManualPause=false;rrAutoDjPending=false;rrAutoDjRetryAt=0;rrAutoDjLastBlockKey="";
+ rrActiveAudio?.pause();rrCurrentPlayout=null;rrLogBroadcastEvent("EMERGENCY_ROTATION_STARTED");
+ if($("autoDjEmergencyStatus"))$("autoDjEmergencyStatus").textContent="NOTFALL-ROTATION AKTIV · PLAN-GUARD WIRD ÜBERSTEUERT.";
+ renderAutomationDesk();rrPlayNext();
+}
+function stopEmergencyRotation(){
+ rrAutoDjEmergencyOverride=false;rrAutoDjEnabled=false;rrAutoDjManualPause=true;rrActiveAudio?.pause();rrCurrentPlayout=null;rrLogBroadcastEvent("EMERGENCY_ROTATION_STOPPED");
+ if($("autoDjEmergencyStatus"))$("autoDjEmergencyStatus").textContent="NOTFALL-ROTATION GESTOPPT.";
+ renderAutomationDesk();
+}
+function rrSafetyWatchdogTick(){
+ const audio=rrActiveAudio;
+ if(!audio||audio.paused||audio.ended){rrRenderSafetyDesk();return;}
+ if(audio!==rrSafetyLastAudio){rrSafetyLastAudio=audio;rrSafetyLastProgressAt=Date.now();rrSafetyLastCurrentTime=audio.currentTime||0;}
+ const current=Number(audio.currentTime||0);
+ if(current>rrSafetyLastCurrentTime+.15){rrSafetyLastCurrentTime=current;rrSafetyLastProgressAt=Date.now();}
+ if(audio.readyState>=2&&Date.now()-rrSafetyLastProgressAt>14000&&Date.now()-rrSafetyLastAlertAt>30000){
+  rrSafetyLastAlertAt=Date.now();
+  const message="WIEDERGABE-STILLSTAND ERKANNT · "+(rrCurrentPlayout?.title||"Unbekannter Titel");
+  if($("autoDjEmergencyStatus"))$("autoDjEmergencyStatus").textContent=message;
+  rrAutomationStatus(message);rrLogBroadcastEvent("PLAYOUT_STALLED",{title:rrCurrentPlayout?.title||"",current_time:current});
+  if(rrAutoDjEnabled&&!rrAutoDjEmergencyOverride&&rrCurrentShowBlock()?.type==="Song"&&!rrAutoDjPending){
+   const track=rrTracks.findIndex(t=>t.title===rrCurrentPlayout?.title&&t.artist===rrCurrentPlayout?.artist);
+   if(track>=0)rrAutoDjMarkFailed(rrTracks[track],track,"Wiedergabe-Fortschritt stand still");
+   audio.pause();rrCurrentPlayout=null;rrSafetyLastProgressAt=Date.now();rrPlayNext();
+  }
+ }
+ rrRenderSafetyDesk();
+}
+[rrAudio,rrDeckB].filter(Boolean).forEach(audio=>{
+ audio.addEventListener("timeupdate",()=>{if(audio===rrActiveAudio){rrSafetyLastProgressAt=Date.now();rrSafetyLastCurrentTime=audio.currentTime||0;rrSafetyLastAudio=audio;}});
+ audio.addEventListener("error",()=>{
+  rrLogBroadcastEvent("PLAYOUT_MEDIA_ERROR",{code:audio.error?.code||0,message:audio.error?.message||"Audiofehler"});
+  if(audio===rrActiveAudio&&rrAutoDjEnabled&&!rrAutoDjEmergencyOverride&&!rrAutoDjPending&&rrCurrentShowBlock()?.type==="Song"){
+   audio.pause();rrCurrentPlayout=null;rrAutoDjRetryAt=Date.now();rrPlayNext();
+  }
+  if($("autoDjEmergencyStatus"))$("autoDjEmergencyStatus").textContent="AUDIO-FEHLER · "+(audio.error?.message||"Quelldatei prüfen");
+ });
+});
+setInterval(rrSafetyWatchdogTick,4000);
+$("autoDjEmergencyPlay")?.addEventListener("click",playEmergencyJingle);
+$("autoDjEmergencyRotation")?.addEventListener("click",startEmergencyRotation);
+$("autoDjEmergencyStop")?.addEventListener("click",stopEmergencyRotation);
+$("autoDjEmergencyJingle")?.addEventListener("change",()=>{if($("autoDjEmergencyStatus"))$("autoDjEmergencyStatus").textContent="NOTFALL-JINGLE AUSGEWÄHLT";});
 function rrAutomationStatus(message){
  const el=$("autoDjScheduleStatus");if(el)el.textContent=message;
 }
@@ -1376,13 +1490,13 @@ function rrPlayNext(){
  playTrack(pick.index,true);
 }
 $("autoDjStart")?.addEventListener("click",()=>{
- rrAutoDjEnabled=true;rrAutoDjManualPause=false;rrAutoDjRetryAt=0;rrLogBroadcastEvent("AUTO_DJ_STARTED");
+ rrAutoDjEmergencyOverride=false;rrAutoDjEnabled=true;rrAutoDjManualPause=false;rrAutoDjRetryAt=0;rrLogBroadcastEvent("AUTO_DJ_STARTED");
  renderAutomationDesk();
  if(!rrActiveAudio||rrActiveAudio.paused||rrActiveAudio.ended){if(rrAutoDjAllowed())rrPlayNext();else rrAutomationStatus("AUTO-DJ AKTIVIERT · Wartet auf einen aktiven Song-Block im Show Planner.");}
  else rrAutomationStatus("AUTO-DJ AKTIVIERT · Der laufende Titel spielt zu Ende; danach übernimmt die Rotation.");
 });
 $("autoDjStop")?.addEventListener("click",async()=>{
- rrAutoDjEnabled=false;rrAutoDjManualPause=false;rrAutoDjPending=false;rrAutoDjRetryAt=0;await rrFadeOutAndPause();rrLogBroadcastEvent("AUTO_DJ_STOPPED");
+ rrAutoDjEmergencyOverride=false;rrAutoDjEnabled=false;rrAutoDjManualPause=false;rrAutoDjPending=false;rrAutoDjRetryAt=0;await rrFadeOutAndPause();rrLogBroadcastEvent("AUTO_DJ_STOPPED");
  $("musicNowPlaying").textContent="AUTO-DJ GESTOPPT · lokale Wiedergabe pausiert.";
  renderAutomationDesk();
 });
@@ -1452,8 +1566,79 @@ function tickStudioClock(){const el=$("studioClock");if(el&&document.getElementB
 setInterval(tickStudioClock,1000);
 $("clockStart")?.addEventListener("click",()=>{rrCountdownEnd=Date.now()+Math.max(1,Math.min(240,Number($("clockMinutes").value)||5))*60000;clearInterval(rrCountdownTimer);rrCountdownTimer=setInterval(tickStudioClock,250);tickStudioClock();});
 $("clockStop")?.addEventListener("click",()=>{rrCountdownEnd=0;clearInterval(rrCountdownTimer);$("clockCountdown").textContent="GESTOPPT";});
-function renderAds(){$("adList").innerHTML=rrAds.length?rrAds.map((a,i)=>'<div class="item"><strong>'+esc(a.name)+' — '+esc(a.client)+'</strong><small>'+esc(a.start)+' bis '+esc(a.end)+' · '+esc(a.window)+' · '+a.frequency+' Spots/Tag · '+a.length+' Sek. · '+esc(a.status)+'</small><div class="item-actions"><button class="mini" data-ad-status="'+i+'">STATUS WECHSELN</button><button class="danger-mini" data-ad-delete="'+i+'">LÖSCHEN</button></div></div>').join(""):'<div class="empty">Keine Kampagnen angelegt.</div>';document.querySelectorAll("[data-ad-status]").forEach(b=>b.onclick=()=>{const a=rrAds[Number(b.dataset.adStatus)],states=["Entwurf","Freigegeben","Aktiv","Pausiert","Abgeschlossen"];a.status=states[(states.indexOf(a.status)+1)%states.length];rrWrite("rr_ad_campaigns",rrAds);renderAds();});document.querySelectorAll("[data-ad-delete]").forEach(b=>b.onclick=()=>{rrAds.splice(Number(b.dataset.adDelete),1);rrWrite("rr_ad_campaigns",rrAds);renderAds();});}
-$("adForm")?.addEventListener("submit",e=>{e.preventDefault();if($("adEnd").value<$("adStart").value){alert("Enddatum darf nicht vor dem Startdatum liegen.");return;}rrAds.unshift({name:$("adName").value,client:$("adClient").value,length:Number($("adLength").value),start:$("adStart").value,end:$("adEnd").value,window:$("adWindow").value,frequency:Number($("adFrequency").value),status:$("adStatus").value,createdAt:new Date().toISOString()});rrWrite("rr_ad_campaigns",rrAds);e.target.reset();renderAds();});
+async function loadCommercialAudioAssets(){
+ if(!supabaseSession?.access_token)return;
+ try{
+  const rows=await supabaseRequest("/rest/v1/media_assets?bucket=eq.studio-media&select=id,object_path,file_name,mime_type,size_bytes,alt_text,created_at&object_path=like.jingles%25&order=created_at.desc",{headers:{Authorization:"Bearer "+supabaseSession.access_token}});
+  privateJingles=rows;
+  renderCommercialAudioOptions();
+  renderAds();
+ }catch(error){const status=$("adFormStatus");if(status)status.textContent="WERBE-AUDIOS NICHT GELADEN · "+error.message;}
+}
+function renderCommercialAudioOptions(){
+ const select=$("adMediaAsset");if(!select)return;
+ const chosen=select.value;
+ const ads=privateJingles.filter(x=>/advertising|werbung/i.test(String(x.alt_text||""))||/werbung|advert/i.test(String(x.file_name||"")));
+ select.innerHTML='<option value="">Werbespot aus Jingle-Bibliothek wählen …</option>'+ads.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.file_name)+'</option>').join("");
+ if(ads.some(x=>x.id===chosen))select.value=chosen;
+}
+function adWindowBounds(windowLabel){
+ const bounds={"Alle Zeiten":[8*60,22*60],"06–10 Uhr":[6*60,10*60],"10–14 Uhr":[10*60,14*60],"14–18 Uhr":[14*60,18*60],"18–22 Uhr":[18*60,22*60],"22–06 Uhr":[22*60,24*60]};
+ return bounds[windowLabel]||bounds["Alle Zeiten"];
+}
+function renderAds(){
+ const host=$("adList");if(!host)return;
+ host.innerHTML=rrAds.length?rrAds.map((a,i)=>{
+  const scheduled=shows.filter(s=>s.campaignId===a.id).length;
+  return '<div class="item"><strong>'+esc(a.name)+' — '+esc(a.client)+'</strong><small>'+esc(a.start)+' bis '+esc(a.end)+' · '+esc(a.window)+' · '+a.frequency+' Spots/Tag · '+a.length+' Sek. · '+esc(a.status)+'</small><small>'+esc(a.mediaTitle||"Kein Spot-Audio verknüpft")+' · '+scheduled+' geplante Ausspielungen</small><div class="item-actions"><button class="mini" data-ad-schedule="'+i+'">SPOTS IN SENDPLAN EINPLANEN</button><button class="mini" data-ad-status="'+i+'">STATUS WECHSELN</button><button class="danger-mini" data-ad-delete="'+i+'">LÖSCHEN</button></div></div>';
+ }).join(""):'<div class="empty">Keine Kampagnen angelegt.</div>';
+ document.querySelectorAll("[data-ad-status]").forEach(b=>b.onclick=()=>{const a=rrAds[Number(b.dataset.adStatus)],states=["Entwurf","Freigegeben","Aktiv","Pausiert","Abgeschlossen"];a.status=states[(states.indexOf(a.status)+1)%states.length];rrWrite("rr_ad_campaigns",rrAds);renderAds();});
+ document.querySelectorAll("[data-ad-delete]").forEach(b=>b.onclick=()=>{rrAds.splice(Number(b.dataset.adDelete),1);rrWrite("rr_ad_campaigns",rrAds);renderAds();});
+ document.querySelectorAll("[data-ad-schedule]").forEach(b=>b.onclick=()=>scheduleAdCampaign(Number(b.dataset.adSchedule)));
+ renderCommercialAudioOptions();
+}
+function scheduleAdCampaign(index){
+ const campaign=rrAds[index],date=$("adScheduleDate")?.value||todayISO(),status=$("adScheduleStatus");
+ if(!campaign)return;
+ if(!["Freigegeben","Aktiv"].includes(campaign.status)){if(status)status.textContent="KAMPAGNE ZUERST FREIGEBEN ODER AKTIVIEREN.";return;}
+ if(date<campaign.start||date>campaign.end){if(status)status.textContent="DAS AUSGEWÄHLTE DATUM LIEGT AUSSERHALB DER KAMPAGNENLAUFZEIT.";return;}
+ const media=privateJingles.find(x=>x.id===campaign.mediaId)||null;
+ if(!campaign.mediaPath||!media){if(status)status.textContent="KEIN WERBESPOT VERKNÜPFT · Bitte zuerst eine Audio-Datei auswählen.";return;}
+ const [startMinute,endMinute]=adWindowBounds(campaign.window);
+ const frequency=Math.max(1,Math.min(24,Number(campaign.frequency)||1));
+ const duration=Math.max(1,Math.ceil(Number(campaign.length||30)/60));
+ const existing=shows.filter(x=>x.campaignId===campaign.id&&x.date===date).length;
+ const needed=Math.max(0,frequency-existing);
+ if(!needed){if(status)status.textContent="DIE TÄGLICHE SPOT-ANZAHL IST BEREITS EINGEPLANT.";return;}
+ const placed=[];
+ for(let n=0;n<needed;n++){
+  const target=startMinute+Math.round((endMinute-startMinute)*(n+1)/(frequency+1));
+  let found=null;
+  for(let offset=0;offset<(endMinute-startMinute);offset+=5){
+   const minute=target+offset;
+   if(minute+duration>endMinute||minute>=1440)continue;
+   const candidate={title:campaign.name+" · "+campaign.client,type:"Werbung",time:rrPlannerTimeLabel(minute),date,duration,host:"Werbekampagne · "+campaign.client,mediaPath:campaign.mediaPath,mediaTitle:campaign.mediaTitle,mediaKind:"advertising",campaignId:campaign.id,saved:Date.now()};
+   if(!findOverlap(candidate,-1)){found=candidate;break;}
+  }
+  if(!found)continue;
+  shows.push(found);placed.push(found);
+ }
+ if(placed.length){
+  shows.sort((a,b)=>String(a.date).localeCompare(String(b.date))||minutesOf(a)-minutesOf(b));
+  write("rr_shows",shows);syncCloudShows(true);
+  if(status)status.textContent=placed.length+" WERBESPOT(S) AM "+date+" EINGEPLANT · SHOW PLANNER WIRD GEÖFFNET.";
+  selectedDate=date;page("shows");
+ }else if(status)status.textContent="KEINE FREIEN ZEITFENSTER · Prüfe Überschneidungen oder reduziere die Spot-Anzahl.";
+}
+$("adScheduleDate")?.addEventListener("change",()=>{});
+$("adForm")?.addEventListener("submit",e=>{
+ e.preventDefault();
+ if($("adEnd").value<$("adStart").value){alert("Enddatum darf nicht vor dem Startdatum liegen.");return;}
+ const media=privateJingles.find(x=>x.id===$("adMediaAsset")?.value)||null;
+ rrAds.unshift({id:crypto.randomUUID(),name:$("adName").value.trim(),client:$("adClient").value.trim(),length:Number($("adLength").value),start:$("adStart").value,end:$("adEnd").value,window:$("adWindow").value,frequency:Number($("adFrequency").value),status:$("adStatus").value,mediaId:media?.id||"",mediaPath:media?.object_path||"",mediaTitle:media?.file_name||"",playHistory:[],createdAt:new Date().toISOString()});
+ rrWrite("rr_ad_campaigns",rrAds);e.target.reset();renderAds();
+ const status=$("adFormStatus");if(status)status.textContent=media?"KAMPAGNE MIT SPOT-AUDIO GESPEICHERT":"KAMPAGNE GESPEICHERT · SPOT-AUDIO KANN NACHVERKNÜPFT WERDEN";
+});
 async function loadTeamDesk(){
  const me=currentProfile||{},role=me.role||"viewer",canInvite=["owner","admin"].includes(role);
  $("teamMe").textContent=(me.email||"Konto")+" · Rolle: "+role;
