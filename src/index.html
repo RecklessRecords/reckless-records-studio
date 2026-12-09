@@ -63,6 +63,7 @@
     <button class="nav" data-page="automation">◉ <span>Auto-DJ Automation</span></button>
     <button class="nav" data-page="adplanner">▤ <span>Werbeplanung</span></button>
     <button class="nav" data-page="teamdesk">♙ <span>Team & Rollen</span></button>
+    <button class="nav" data-page="teammail">✉ <span>Team-Mail</span></button>
     <button class="nav" data-page="radiostats">▥ <span>Radio-Statistik</span></button>
     <button class="nav" data-page="articles">▤ <span>Newsroom / Artikel</span><em id="articleCount">0</em></button>
     <button class="nav" data-page="media">▧ <span>Media Manager</span></button>
@@ -396,6 +397,47 @@
       <div class="panel"><div class="panel-title">MEIN KONTO</div><div id="teamMe" class="statusline">Lade Profil …</div></div>
       <div class="panel"><div class="panel-title">NEUES TEAMMITGLIED EINLADEN</div><form id="teamInviteForm" class="team-invite-grid"><label>ANZEIGENAME<input id="teamInviteName" required maxlength="80" placeholder="DJ Alex"></label><label>E-MAIL-ADRESSE<input id="teamInviteEmail" type="email" required placeholder="alex@example.com"></label><label>ROLLE<select id="teamInviteRole"><option value="dj">DJ</option><option value="editor">Redaktion / Editor</option><option value="viewer">Nur lesen</option></select></label><button class="glowbtn" type="submit" id="teamInviteSubmit">EINLADUNG SENDEN</button></form><div class="statusline" id="teamInviteStatus">EINLADUNGEN NUR DURCH OWNER / ADMIN</div><p class="muted tiny">Das neue Mitglied erhält eine Supabase-Einladung per E-Mail und setzt sein eigenes Passwort. Owner- und Adminrechte können hier aus Sicherheitsgründen nicht vergeben werden.</p></div><div class="panel"><div class="panel-title">TEAMMITGLIEDER</div><button class="mini" id="teamRefresh">TEAM AKTUALISIEREN ↻</button><div id="teamList" class="itemlist"></div><p class="muted tiny">Rollen und Zugriffe werden serverseitig durch Supabase-RLS geprüft. Kein Passwort wird im Studio angezeigt.</p></div>
     </section>
+    <section class="page" id="teammail">
+      <div class="eyebrow">TEAM COMMUNICATION / INTERNAL MAIL</div>
+      <h1>TEAM <span>MAIL</span></h1>
+      <p class="sub">Interne Nachrichten zwischen den Reckless-Records-Teamkonten. Nachrichten werden in Supabase gespeichert und auf allen angemeldeten Rechnern synchronisiert.</p>
+      <div class="team-mail-layout">
+        <div class="panel team-mail-compose">
+          <div class="panel-title">NEUE NACHRICHT</div>
+          <form id="teamMailForm">
+            <label>EMPFÄNGER
+              <select id="teamMailRecipient" required>
+                <option value="all">Alle Teammitglieder</option>
+              </select>
+            </label>
+            <label>BETREFF
+              <input id="teamMailSubject" maxlength="160" required placeholder="Worum geht es?">
+            </label>
+            <label>NACHRICHT
+              <textarea id="teamMailBody" rows="8" maxlength="10000" required placeholder="Deine Nachricht an das Team …"></textarea>
+            </label>
+            <button class="glowbtn full" type="submit" id="teamMailSend">NACHRICHT SENDEN ↗</button>
+            <div class="statusline" id="teamMailStatus">BEREIT · TEAM-MAIL</div>
+          </form>
+        </div>
+        <div class="panel team-mail-inbox">
+          <div class="team-mail-toolbar">
+            <div class="panel-title">POSTFACH</div>
+            <div class="row">
+              <button type="button" class="mini active" id="teamMailInboxButton">EINGANG</button>
+              <button type="button" class="mini" id="teamMailSentButton">GESENDET</button>
+              <button type="button" class="mini" id="teamMailRefresh">↻</button>
+            </div>
+          </div>
+          <div id="teamMailList" class="team-mail-list"><div class="empty">Postfach wird geladen …</div></div>
+        </div>
+        <div class="panel team-mail-reading">
+          <div class="panel-title">NACHRICHT</div>
+          <div id="teamMailDetail" class="team-mail-detail"><div class="empty">Wähle eine Nachricht aus dem Postfach.</div></div>
+        </div>
+      </div>
+      <p class="muted tiny">Neue Nachrichten werden während dieses Bereichs alle 15 Sekunden abgerufen. Dafür müssen die Team-Mail-Datenbankmigration und die zugehörigen RLS-Regeln in Supabase einmalig eingerichtet sein.</p>
+    </section>
     <section class="page" id="radiostats">
       <div class="eyebrow">BROADCAST INTELLIGENCE / LOCAL ANALYTICS</div><h1>RADIO <span>ANALYTICS</span></h1><p class="sub">Lokale Auswertung von Wiedergaben, Programmzeiten, Rotation und Kampagnen.</p>
       <div class="row analytics-toolbar"><div class="statusline" id="analyticsUpdated">ANALYTICS · NOCH NICHT AKTUALISIERT</div><button class="glowbtn" type="button" id="analyticsRefresh">ALLE QUELLEN AKTUALISIEREN ↻</button></div>
@@ -447,6 +489,19 @@
       <p class="muted tiny admin-footnote">Hinweis: Dies ist die erste native Admin-Datenoberfläche. Die Screenshots zeigen die Modulnamen, aber keine Base44-Datenschemata oder Workflows. Spezifische Funktionen und vorhandene Base44-Daten werden nach einem App-Export bzw. Datenexport gezielt migriert.</p>
     </section>
   </main>
+</div>
+
+<div id="idlePrompt" class="idle-prompt" hidden role="dialog" aria-modal="true" aria-labelledby="idlePromptTitle">
+  <div class="idle-prompt-card">
+    <div class="eyebrow">SESSION SECURITY / INACTIVITY</div>
+    <h2 id="idlePromptTitle">Bist du noch da?</h2>
+    <p>Du warst 30 Minuten nicht aktiv. Bewege dich weiter im Studio oder bestätige, dass du noch da bist.</p>
+    <div class="idle-prompt-countdown">Automatische Abmeldung nach insgesamt 60 Minuten Inaktivität.</div>
+    <div class="row idle-prompt-actions">
+      <button type="button" class="glowbtn" id="idleContinue">JA, WEITERARBEITEN</button>
+      <button type="button" class="ghost" id="idleLogout">JETZT ABMELDEN</button>
+    </div>
+  </div>
 </div>
 <footer><span>RECKLESS RECORDS STUDIO</span><span id="updateStatus">UPDATER BEREIT</span><span>BUILT FOR THE COMMUNITY <i>●</i></span></footer>
 <div class="app-version-badge" aria-label="Installierte App-Version"><span id="appVersion">VERSION …</span></div>
