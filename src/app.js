@@ -227,17 +227,110 @@ function renderPrivateJingles(){
 document.querySelectorAll("[data-jingle-filter]").forEach(btn=>btn.onclick=()=>{jingleFilter=btn.dataset.jingleFilter;document.querySelectorAll("[data-jingle-filter]").forEach(x=>x.classList.toggle("active",x===btn));renderPrivateJingles();});
 $("jingleReload")?.addEventListener("click",loadPrivateJingles);
 
+function rrEncodeWav(audioBuffer){
+ const channels=2,sampleRate=audioBuffer.sampleRate,samples=audioBuffer.length,bytesPerSample=2;
+ const dataBytes=samples*channels*bytesPerSample,raw=new ArrayBuffer(44+dataBytes),view=new DataView(raw);
+ const text=(offset,value)=>{for(let i=0;i<value.length;i++)view.setUint8(offset+i,value.charCodeAt(i));};
+ text(0,"RIFF");view.setUint32(4,36+dataBytes,true);text(8,"WAVE");text(12,"fmt ");
+ view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,channels,true);
+ view.setUint32(24,sampleRate,true);view.setUint32(28,sampleRate*channels*bytesPerSample,true);
+ view.setUint16(32,channels*bytesPerSample,true);view.setUint16(34,16,true);text(36,"data");view.setUint32(40,dataBytes,true);
+ const left=audioBuffer.getChannelData(0),right=audioBuffer.numberOfChannels>1?audioBuffer.getChannelData(1):left;
+ let offset=44;
+ for(let i=0;i<samples;i++){
+  const l=Math.max(-1,Math.min(1,left[i])),r=Math.max(-1,Math.min(1,right[i]));
+  view.setInt16(offset,l<0?l*32768:l*32767,true);offset+=2;
+  view.setInt16(offset,r<0?r*32768:r*32767,true);offset+=2;
+ }
+ return new Blob([raw],{type:"audio/wav"});
+}
+async function rrDecodeGeneratedSource(path,context){
+ const url=await signedJingleUrl(path),response=await fetch(url);
+ if(!response.ok)throw new Error("Eine Audioquelle konnte nicht geladen werden ("+response.status+").");
+ return context.decodeAudioData(await response.arrayBuffer());
+}
+async function rrMasterGeneratedJingle(data){
+ const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+ const AudioCtx=window.AudioContext||window.webkitAudioContext;
+ if(!Offline||!AudioCtx)throw new Error("Dein System unterstützt kein automatisches Audio-Mastering.");
+ const context=new AudioCtx();
+ try{
+  const [voice,music]=await Promise.all([
+   rrDecodeGeneratedSource(data.voicePath,context),
+   rrDecodeGeneratedSource(data.musicPath,context)
+  ]);
+  const requested=Math.max(3,Math.min(60,Number(jingleLength.slice(0,-1))||10));
+  const duration=Math.max(voice.duration+.75,requested);
+  if(duration>61)throw new Error("Die Sprachaufnahme ist länger als das erlaubte Jingle-Master.");
+  const sampleRate=48000,frames=Math.ceil(duration*sampleRate),offline=new Offline(2,frames,sampleRate);
+  const compressor=offline.createDynamicsCompressor();
+  compressor.threshold.value=-17;compressor.knee.value=16;compressor.ratio.value=3.2;
+  compressor.attack.value=.004;compressor.release.value=.22;compressor.connect(offline.destination);
+  const bed=offline.createBufferSource(),bedGain=offline.createGain();
+  bed.buffer=music;bed.loop=true;
+  const musicVolume=.10;
+  bedGain.gain.setValueAtTime(.0001,0);
+  bedGain.gain.linearRampToValueAtTime(musicVolume,.4);
+  bedGain.gain.setValueAtTime(musicVolume,Math.max(.45,duration-.9));
+  bedGain.gain.linearRampToValueAtTime(.0001,duration);
+  bed.connect(bedGain);bedGain.connect(compressor);bed.start(0);bed.stop(duration);
+  const voiceSource=offline.createBufferSource(),voiceGain=offline.createGain();
+  voiceSource.buffer=voice;voiceGain.gain.setValueAtTime(.0001,0);
+  voiceGain.gain.linearRampToValueAtTime(1.08,.32);
+  voiceGain.gain.setValueAtTime(1.08,Math.max(.33,voice.duration+.2));
+  voiceGain.gain.linearRampToValueAtTime(.0001,Math.min(duration,voice.duration+.65));
+  voiceSource.connect(voiceGain);voiceGain.connect(compressor);voiceSource.start(.18);
+  const mixed=await offline.startRendering();
+  return {blob:rrEncodeWav(mixed),duration:mixed.duration};
+ }finally{await context.close().catch(()=>{});}
+}
+async function rrSaveFinishedJingle(data,title){
+ const master=await rrMasterGeneratedJingle(data);
+ $("jingleBriefStatus").textContent="MASTERING FERTIG · SENDERTIGER WAV-JINGLE WIRD PRIVAT GESPEICHERT …";
+ const safe=title.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g,"_").slice(0,100)||"Reckless-Jingle";
+ const fileName=safe+".wav",path="jingles/final/"+supabaseSession.user.id+"/"+Date.now()+"_"+safe+".wav";
+ const upload=await fetch(SUPABASE_URL+"/storage/v1/object/studio-media/"+path,{
+  method:"POST",headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:"Bearer "+supabaseSession.access_token,"Content-Type":"audio/wav","x-upsert":"false"},body:master.blob
+ });
+ const uploadData=await upload.json().catch(()=>({}));
+ if(!upload.ok)throw new Error(uploadData.message||uploadData.error||"Der fertige Jingle konnte nicht gespeichert werden.");
+ const rows=await supabaseRequest("/rest/v1/media_assets?select=id,object_path,file_name,mime_type,size_bytes,alt_text,created_at",{
+  method:"POST",headers:{Authorization:"Bearer "+supabaseSession.access_token,Prefer:"return=representation"},
+  body:JSON.stringify({bucket:"studio-media",object_path:path,file_name:fileName,mime_type:"audio/wav",size_bytes:master.blob.size,alt_text:jingleKind+" · final · "+jingleStructure+" · "+jingleVoice+" · KI-Musikbett + KI-Sprecher · privat",uploaded_by:supabaseSession.user.id})
+ });
+ const asset=Array.isArray(rows)?rows[0]:rows;if(!asset?.id)throw new Error("Audio wurde gespeichert, aber der Medieneintrag konnte nicht angelegt werden.");
+ await supabaseRequest("/rest/v1/audio_generation_jobs?id=eq."+encodeURIComponent(data.jobId),{
+  method:"PATCH",headers:{Authorization:"Bearer "+supabaseSession.access_token,Prefer:"return=minimal"},
+  body:JSON.stringify({status:"completed",media_asset_id:asset.id,completed_at:new Date().toISOString(),error_message:null})
+ });
+ return {...asset,duration:master.duration};
+}
 $("jingleGenerateButton")?.addEventListener("click",async()=>{
- const text=$("jingleText").value.trim(),voiceId=$("jingleVoiceId").value.trim(),title=$("jingleTitle").value.trim()||"Reckless Records Jingle";
+ const text=$("jingleText").value.trim(),voiceId=$("jingleVoiceId").value.trim();
+ const title=$("jingleTitle").value.trim()||"Reckless Records Jingle";
  if(!text||!voiceId){$("jingleBriefStatus").textContent="JINGLE-TEXT UND ELEVENLABS VOICE-ID ERFORDERLICH";return;}
  if(!supabaseSession?.access_token){$("jingleBriefStatus").textContent="SUPABASE-ANMELDUNG ERFORDERLICH";return;}
- const btn=$("jingleGenerateButton");btn.disabled=true;$("jingleBriefStatus").textContent="KI-STIMME WIRD ERZEUGT …";
+ const btn=$("jingleGenerateButton");btn.disabled=true;
+ $("jingleBriefStatus").textContent="KI-SPRECHSTIMME UND INSTRUMENTAL-MUSIK WERDEN ERZEUGT …";
+ let jobId=null;
  try{
-  const response=await fetch(SUPABASE_URL+"/functions/v1/jingle-generate",{method:"POST",headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:"Bearer "+supabaseSession.access_token,"Content-Type":"application/json"},body:JSON.stringify({title,text,voiceId,kind:jingleKind,style:$("jingleStyle").value,structure:jingleStructure,voiceProfile:jingleVoice,durationLabel:jingleLength})});
-  const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Generierung fehlgeschlagen ("+response.status+")");
-  $("jingleBriefStatus").textContent="KI-STIMME ERZEUGT · PRIVAT GESPEICHERT · NICHT VERÖFFENTLICHT";await loadPrivateJingles();
- }catch(err){$("jingleBriefStatus").textContent="KI-GENERIERUNG NICHT VERFÜGBAR: "+err.message;}
- finally{btn.disabled=false;}
+  const response=await fetch(SUPABASE_URL+"/functions/v1/jingle-generate",{
+   method:"POST",headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:"Bearer "+supabaseSession.access_token,"Content-Type":"application/json"},
+   body:JSON.stringify({title,text,voiceId,kind:jingleKind,style:$("jingleStyle").value,structure:jingleStructure,voiceProfile:jingleVoice,durationLabel:jingleLength,musicPrompt:$("jingleMusicPrompt")?.value||""})
+  });
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||"Generierung fehlgeschlagen ("+response.status+")");
+  jobId=data.jobId;
+  const asset=await rrSaveFinishedJingle(data,title);
+  $("jingleBriefStatus").textContent="SENDERTIGER JINGLE ERSTELLT · "+asset.file_name+" · "+Math.round(asset.duration)+" SEK. · WAV MASTER";
+  await loadPrivateJingles();
+ }catch(error){
+  if(jobId)await supabaseRequest("/rest/v1/audio_generation_jobs?id=eq."+encodeURIComponent(jobId),{
+   method:"PATCH",headers:{Authorization:"Bearer "+supabaseSession.access_token,Prefer:"return=minimal"},
+   body:JSON.stringify({status:"failed",error_message:String(error.message||error).slice(0,900)})
+  }).catch(()=>{});
+  $("jingleBriefStatus").textContent="JINGLE-KOMPOSITION FEHLGESCHLAGEN: "+error.message;
+ }finally{btn.disabled=false;}
 });
 $("jingleUploadButton")?.addEventListener("click",async()=>{
  const files=[...($("jingleUploadFiles").files||[])];if(!files.length){$("jingleUploadStatus").textContent="BITTE ZUERST AUDIODATEIEN AUSWÄHLEN";return;}
