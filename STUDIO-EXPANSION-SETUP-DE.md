@@ -8,7 +8,7 @@
 - **Artikel-Editor:** Artikel können mit einem gespeicherten Titelbild verknüpft werden; die Vorschau erscheint auch in der Artikelliste.
 - **On-Air Safety:** Der lokale Player überwacht den Fortschritt, meldet Wiedergabe-Stillstand und Medienfehler und bietet Notfall-Jingle sowie eine manuelle Ersatzrotation. Das ist kein Messgerät für Stille im laut.fm-Livestream.
 - **Werbung / Promo:** Werbekampagnen können einen privaten Spot erhalten und ihre Frequenz als Werbeblöcke in freie Zeiten im Show Planner verteilen. Promo Studio speichert Kanaltexte, Bildmaterial und Status; es veröffentlicht nicht automatisch auf Social Media.
-- **Radio Producer:** Aus einem Briefing und dem tatsächlichen Musik-/Jingle-/Werbeinventar wird ein kompletter, anschließend editierbarer Tagesplan erstellt. Die aktuelle Planungslogik ist regelbasiert und benötigt keinen neuen LLM-Schlüssel.
+- **AI Radio Producer:** Die OpenAI Responses API (GPT-6.2 Sol) plant aus dem Briefing und den tatsächlichen Musik-/Jingle-/Werbeinventaren einen strukturierten Tagesablauf. Die Edge Function prüft Track-/Asset-IDs, Zeitfenster und Überschneidungen, ergänzt Pflichtslots und liefert editierbare Programmblöcke zurück.
 
 ## Supabase / SQL
 Für diese Version wurde keine neue Datenbanktabelle und keine neue SQL-Migration hinzugefügt. Die bestehenden Tabellen `media_assets`, `audio_generation_jobs`, `shows` und die private `studio-media`-Storage-Policy werden weiterverwendet. Die bereits vorhandenen Migrationen `studio-cloud-expansion.sql` und `jingle-generation-expansion.sql` bleiben Voraussetzung für die Jingle-Aufträge.
@@ -17,14 +17,15 @@ Für diese Version wurde keine neue Datenbanktabelle und keine neue SQL-Migratio
 Nach dem Release die geänderte Edge Function deployen:
 ```bash
 supabase functions deploy jingle-generate
+supabase functions deploy radio-producer
 ```
-Das bestehende Server-Secret `ELEVENLABS_API_KEY` bleibt ausschließlich in Supabase. Der Schlüssel muss den Zugriff auf ElevenLabs Text-to-Speech und die Music API mit `music_v2_5` besitzen. Die Musik-API gibt einen Fehler zurück, falls der Tarif oder die API-Berechtigung den Musikaufruf nicht zulässt.
+Die Server-Secrets `ELEVENLABS_API_KEY` und `OPENAI_API_KEY` bleiben ausschließlich in Supabase. `ELEVENLABS_API_KEY` muss Zugriff auf ElevenLabs Text-to-Speech und die Music API mit `music_v2_5` besitzen. `OPENAI_API_KEY` wird vom AI Radio Producer für die OpenAI Responses API benötigt. Optional kann `OPENAI_RADIO_PRODUCER_MODEL` das Standardmodell `gpt-6.2-sol` überschreiben. Beide APIs werden serverseitig aufgerufen; Schlüssel werden niemals in der Desktop-App abgelegt. Die Funktionen geben bei fehlenden Schlüsseln oder fehlender Tarifberechtigung einen klaren Fehlerstatus zurück.
 
 ## Funktionsgrenzen
 - Die Medien- und Artikelbibliothek ist privat und authentifizierten Studio-Mitgliedern zugänglich.
 - Wiedergabe-Watchdog und Notfallsteuerung betreffen die lokale Desktop-Wiedergabe. Die App sendet weiterhin nicht direkt in den laut.fm-Encoder und läuft nicht als Dienst, wenn sie geschlossen ist.
 - Die Promo-Funktion speichert und formatiert Inhalte. Sie postet nicht selbstständig auf Instagram, Facebook, TikTok oder Discord.
-- Der Radio Producer nutzt jetzt die OpenAI Responses API mit strukturiertem JSON-Output (GPT-6.2 Sol). Die KI wählt Tracks und Audio-Assets ausschließlich aus dem übergebenen Bibliotheksinventar; Server-Validierung prüft IDs, Zeitfenster und Überschneidungen, bevor der Plan an die Desktop-App zurückgegeben wird. Für den KI-Modus muss das Server-Secret OPENAI_API_KEY in Supabase gesetzt sein; optional steuert OPENAI_RADIO_PRODUCER_MODEL die Modell-ID.
+- Der AI Radio Producer benötigt das Supabase-Server-Secret `OPENAI_API_KEY`; ohne Secret wird die Funktion kontrolliert mit Status 503 beendet. Die KI darf nur Track-/Asset-IDs aus dem übergebenen Inventar auswählen; Server-Validierung prüft IDs, Zeitfenster und Überschneidungen vor dem Speichern.
 
 ---
 
