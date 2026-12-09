@@ -102,7 +102,7 @@ function startIdleMonitor(){
  idleLastActivityAt=Date.now();idleLogoutStarted=false;
  const prompt=$("idlePrompt");if(prompt)prompt.hidden=true;
  idleActivityHandler=()=>recordStudioActivity();
- ["keydown","mousedown","click","wheel","touchstart"].forEach(type=>window.addEventListener(type,idleActivityHandler,{passive:true}));
+ ["keydown","mousedown","mousemove","click","wheel","touchstart"].forEach(type=>window.addEventListener(type,idleActivityHandler,{passive:true}));
  idleMonitorInterval=setInterval(()=>{
   if(!supabaseSession?.access_token||idleLogoutStarted)return;
   const idleFor=Date.now()-idleLastActivityAt;
@@ -118,7 +118,7 @@ function startIdleMonitor(){
 }
 function stopIdleMonitor(){
  if(idleMonitorInterval){clearInterval(idleMonitorInterval);idleMonitorInterval=null;}
- if(idleActivityHandler){["keydown","mousedown","click","wheel","touchstart"].forEach(type=>window.removeEventListener(type,idleActivityHandler));idleActivityHandler=null;}
+ if(idleActivityHandler){["keydown","mousedown","mousemove","click","wheel","touchstart"].forEach(type=>window.removeEventListener(type,idleActivityHandler));idleActivityHandler=null;}
  const prompt=$("idlePrompt");if(prompt)prompt.hidden=true;
 }
 async function performStudioLogout(){
