@@ -1800,7 +1800,8 @@ function renderAds(){
  const host=$("adList");if(!host)return;
  host.innerHTML=rrAds.length?rrAds.map((a,i)=>{
   const scheduled=shows.filter(s=>s.campaignId===a.id).length;
-  return '<div class="item"><strong>'+esc(a.name)+' — '+esc(a.client)+'</strong><small>'+esc(a.start)+' bis '+esc(a.end)+' · '+esc(a.window)+' · '+a.frequency+' Spots/Tag · '+a.length+' Sek. · '+esc(a.status)+'</small><small>'+esc(a.mediaTitle||"Kein Spot-Audio verknüpft")+' · '+scheduled+' geplante Ausspielungen</small><div class="item-actions"><button class="mini" data-ad-schedule="'+i+'">SPOTS IN SENDPLAN EINPLANEN</button><button class="mini" data-ad-status="'+i+'">STATUS WECHSELN</button><button class="danger-mini" data-ad-delete="'+i+'">LÖSCHEN</button></div></div>';
+  const played=Array.isArray(a.playHistory)?a.playHistory.length:0;
+  return '<div class="item"><strong>'+esc(a.name)+' — '+esc(a.client)+'</strong><small>'+esc(a.start)+' bis '+esc(a.end)+' · '+esc(a.window)+' · '+a.frequency+' Spots/Tag · '+a.length+' Sek. · '+esc(a.status)+'</small><small>'+esc(a.mediaTitle||"Kein Spot-Audio verknüpft")+' · '+scheduled+' geplant · '+played+' lokal gestartet</small><div class="item-actions"><button class="mini" data-ad-schedule="'+i+'">SPOTS IN SENDPLAN EINPLANEN</button><button class="mini" data-ad-status="'+i+'">STATUS WECHSELN</button><button class="danger-mini" data-ad-delete="'+i+'">LÖSCHEN</button></div></div>';
  }).join(""):'<div class="empty">Keine Kampagnen angelegt.</div>';
  document.querySelectorAll("[data-ad-status]").forEach(b=>b.onclick=()=>{const a=rrAds[Number(b.dataset.adStatus)],states=["Entwurf","Freigegeben","Aktiv","Pausiert","Abgeschlossen"];a.status=states[(states.indexOf(a.status)+1)%states.length];rrWrite("rr_ad_campaigns",rrAds);renderAds();});
  document.querySelectorAll("[data-ad-delete]").forEach(b=>b.onclick=()=>{rrAds.splice(Number(b.dataset.adDelete),1);rrWrite("rr_ad_campaigns",rrAds);renderAds();});
