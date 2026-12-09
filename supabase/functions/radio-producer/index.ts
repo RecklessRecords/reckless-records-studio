@@ -203,6 +203,8 @@ Deno.serve(async (req: Request) => {
     if (start < startMinute || start + duration > endMinute) return fail("Der AI Sendeplan verlässt das gewählte Sendezeitfenster.", 422);
     if (kind === "song" && (!trackId || !trackIds.has(trackId))) return fail("Der AI Sendeplan referenziert einen Song, der nicht in deiner Musikbibliothek existiert.", 422);
     if (kind !== "song" && trackId) return fail("Ein Nicht-Musikblock enthält eine ungültige Track-Zuordnung.", 422);
+    if (topHour && kind === "news" && start % 60 !== 0) return fail("Ein News-Block liegt nicht exakt auf der vollen Stunde.", 422);
+    if (topHour && kind === "traffic" && start % 60 !== 3) return fail("Der Server-Traffic muss direkt nach dem News-Slot beginnen.", 422);
     if (kind === "jingle" && mediaAssetId && !jingleIds.has(mediaAssetId)) return fail("Ein Jingle referenziert eine unbekannte Audio-Datei.", 422);
     if (kind === "advertisement" && mediaAssetId && !advertIds.has(mediaAssetId) && !campaignMediaAssetIds.has(mediaAssetId)) return fail("Ein Werbeblock referenziert eine unbekannte Audio-Datei.", 422);
     if (campaignId && !campaignIds.has(campaignId)) return fail("Ein Werbeblock referenziert eine unbekannte Werbekampagne.", 422);
@@ -243,17 +245,29 @@ Deno.serve(async (req: Request) => {
         if (minute < startMinute || minute + 2 > endMinute) continue;
         const chosenJingle = jingles[0];
         const chosenAd = campaigns[0] || advertisements[0];
-        addMandatory("jingle", minute, 1, chosenJingle?.title || "Station-Jingle · Audio zuordnen", chosenJingle?.id || "");
-        if (!normalized.some((x) => x.kind === "jingle" && x.start_minute === minute) && chosenJingle) normalized[normalized.length - 1].media_asset_id = chosenJingle.id;
+        const existingJingle = normalized.find((x) => x.kind === "jingle" && x.start_minute === minute);
+        if (!existingJingle) {
+          addMandatory("jingle", minute, 1, chosenJingle?.title || "Station-Jingle · Audio zuordnen", chosenJingle?.id || "");
+        } else if (!existingJingle.media_asset_id && chosenJingle) {
+          existingJingle.media_asset_id = chosenJingle.id;
+          existingJingle.title = chosenJingle.title;
+        }
         const existingAd = normalized.find((x) => x.kind === "advertisement" && x.start_minute === minute + 1);
+        const defaultAdIsCampaign = chosenAd?.kind === "campaign";
+        const defaultMediaId = defaultAdIsCampaign ? chosenAd.media_asset_id : chosenAd?.id || "";
+        const defaultCampaignId = defaultAdIsCampaign ? chosenAd.id : "";
         if (!existingAd) {
           normalized.push({
             kind: "advertisement", start_minute: minute + 1, duration_minute: 1,
             title: chosenAd?.title || "Werbespot · Audio zuordnen", host: "",
-            track_id: "", media_asset_id: chosenAd && "media_asset_id" in chosenAd ? String(chosenAd.media_asset_id || "") : chosenAd?.id || "",
-            campaign_id: chosenAd && "client" in chosenAd ? chosenAd.id : "",
+            track_id: "", media_asset_id: defaultMediaId || "",
+            campaign_id: defaultCampaignId || "",
             note: "Vom Sendeplan-Regelwerk ergänzt.",
           });
+        } else if (!existingAd.media_asset_id && !existingAd.campaign_id && chosenAd) {
+          existingAd.media_asset_id = defaultMediaId || "";
+          existingAd.campaign_id = defaultCampaignId || "";
+          existingAd.title = chosenAd.title || existingAd.title;
         }
       }
     }
