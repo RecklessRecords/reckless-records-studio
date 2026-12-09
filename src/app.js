@@ -2,12 +2,21 @@ const $ = id => document.getElementById(id);
 const read = k => JSON.parse(localStorage.getItem(k) || "[]");
 const write = (k,v) => localStorage.setItem(k, JSON.stringify(v));
 let shows = read("rr_shows"), articles = read("rr_articles");
+let articleEditingId=null;
 const todayISO = () => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
 let selectedDate = todayISO();
 shows = shows.map(s => ({...s, date:s.date || selectedDate, duration:Number(s.duration||10)}));
 write("rr_shows",shows);
 let templates = read("rr_templates");
-function page(p){document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===p));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===p));render();if(p==="music"){renderMusic();loadCloudTracks();}if(p==="livedesk")renderLiveDesk();if(p==="adplanner")renderAds();if(p!=="teammail")stopTeamMailPolling();if(p==="teamdesk")loadTeamDesk();if(p==="teammail")loadTeamMail();if(p==="radiostats")loadRadioAnalytics();if(p==="station")refreshStation();if(p==="lautadmin")initLautAdmin();if(p==="production")renderProduction();if(p==="promo")renderPromos();if(p==="admin")loadAdminModule(activeAdminModule);if(p==="finance")loadFinance();if(p==="jingles"){renderBriefings();loadPrivateJingles();}if(p==="automation")renderAutomationDesk();}
+let studioMediaAssets=[];
+let studioMediaCategory="all";
+let studioMediaSearch="";
+let articleImageObjectUrl=null;
+let articleGalleryItems=[];
+let articleGalleryNewFiles=[];
+let articleGalleryObjectUrls=[];
+let mediaPreviewObjectUrl=null;
+function page(p){document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===p));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===p));render();if(p==="music"){renderMusic();loadCloudTracks();}if(p==="livedesk")renderLiveDesk();if(p==="adplanner"){renderAds();loadCommercialAudioAssets();}if(p!=="teammail")stopTeamMailPolling();if(p==="teamdesk")loadTeamDesk();if(p==="teammail")loadTeamMail();if(p==="radiostats")loadRadioAnalytics();if(p==="station")refreshStation();if(p==="lautadmin")initLautAdmin();if(p==="production")renderProduction();if(p==="promo"){renderPromos();loadStudioMediaAssets({silent:true}).then(renderPromoImageOptions);}if(p==="admin")loadAdminModule(activeAdminModule);if(p==="finance")loadFinance();if(p==="jingles"){renderBriefings();loadPrivateJingles();}if(p==="media")loadStudioMediaAssets();if(p==="articles"){loadStudioMediaAssets({silent:true});syncCloudArticles().then(()=>render());}if(p==="automation"){renderAutomationDesk();loadEmergencyAudioAssets();}}
 document.querySelectorAll(".nav").forEach(b=>b.onclick=()=>page(b.dataset.page));
 document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>page(b.dataset.go));
 function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
@@ -38,6 +47,79 @@ async function supabaseRequest(path, options={}){
   return data;
 }
 
+
+function rrDecodeArticleBody(value){
+ const raw=String(value||""),match=raw.match(/\n?\[\[RR_ARTICLE_V1:([^\]]+)\]\]$/);
+ if(!match)return {body:raw,meta:{}};
+ try{return {body:raw.slice(0,match.index).trimEnd(),meta:JSON.parse(decodeURIComponent(match[1]))};}
+ catch{return {body:raw,meta:{}};}
+}
+function rrEncodeArticleBody(article){
+ const base=String(article.body||"");
+ const meta={
+  imageId:article.imageId||"",imagePath:article.imagePath||"",imageName:article.imageName||"",
+  gallery:Array.isArray(article.gallery)?article.gallery:[],
+  seoTitle:article.seoTitle||"",seoDescription:article.seoDescription||"",
+  status:article.status||"Entwurf",publishAt:article.publishAt||""
+ };
+ return base+"\n[[RR_ARTICLE_V1:"+encodeURIComponent(JSON.stringify(meta))+"]]";
+}
+function rrArticleSlug(value,id){
+ const base=String(value||"artikel").normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,72)||"artikel";
+ return base+"-"+String(id).slice(0,8);
+}
+async function syncCloudArticles(markLocalChanges=false){
+ if(!supabaseSession?.access_token)return;
+ try{
+  const local=JSON.parse(localStorage.getItem("rr_articles")||"[]"),now=new Date().toISOString();
+  const deletedIds=JSON.parse(localStorage.getItem("rr_deleted_article_ids")||"[]");
+  local.forEach(article=>{
+   if(!article.id)article.id=crypto.randomUUID();
+   if(markLocalChanges||!article.updatedAt)article.updatedAt=now;
+  });
+  const remote=await supabaseRequest("/rest/v1/articles?select=id,title,slug,category,author,excerpt,body,status,published_at,created_by,created_at,updated_at",{
+   headers:{Authorization:"Bearer "+supabaseSession.access_token}
+  });
+  const map=new Map(local.map(article=>[String(article.id),article]));
+  for(const row of remote){
+   if(deletedIds.includes(row.id))continue;
+   const old=map.get(String(row.id));
+   if(!old||Date.parse(row.updated_at||0)>Date.parse(old.updatedAt||old.saved||0)){
+    const decoded=rrDecodeArticleBody(row.body);
+    map.set(String(row.id),{
+     ...decoded.meta,id:row.id,slug:row.slug||"",title:row.title,category:row.category||"News",
+     author:row.author||"",excerpt:row.excerpt||"",body:decoded.body,
+     status:decoded.meta.status||({review:"Zur Prüfung",published:"Veröffentlicht",archived:"Archiviert"}[row.status]||"Entwurf"),
+     publishAt:decoded.meta.publishAt||row.published_at||"",created_by:row.created_by,
+     createdAt:row.created_at,updatedAt:row.updated_at,saved:Date.parse(row.updated_at||now)
+    });
+   }
+  }
+  for(const id of deletedIds){
+   await supabaseRequest("/rest/v1/articles?id=eq."+encodeURIComponent(id),{
+    method:"DELETE",headers:{Authorization:"Bearer "+supabaseSession.access_token}
+   });
+  }
+  if(deletedIds.length)localStorage.setItem("rr_deleted_article_ids",JSON.stringify([]));
+  const merged=[...map.values()];
+  const payload=merged.map(article=>{
+   const cloudStatus=article.status==="Zur Prüfung"?"review":article.status==="Veröffentlicht"?"published":"draft";
+   return {
+    id:article.id,title:article.title,slug:article.slug||rrArticleSlug(article.title,article.id),
+    category:article.category||null,author:article.author||null,excerpt:article.excerpt||null,
+    body:rrEncodeArticleBody(article),status:cloudStatus,
+    published_at:cloudStatus==="published"?(article.publishAt||now):null,
+    created_by:article.created_by||supabaseSession.user?.id,
+    created_at:article.createdAt||now,updated_at:article.updatedAt||now
+   };
+  });
+  if(payload.length)await supabaseRequest("/rest/v1/articles?on_conflict=id",{
+   method:"POST",headers:{Authorization:"Bearer "+supabaseSession.access_token,Prefer:"resolution=merge-duplicates,return=minimal"},
+   body:JSON.stringify(payload)
+  });
+  articles=merged;write("rr_articles",articles);
+ }catch(error){console.warn("Cloud-Artikel nicht synchronisiert:",error.message);}
+}
 function rrDecodeShowNotes(value){
  const raw=String(value||""),match=raw.match(/\n?\[\[(?:RR_SHOW_V2|RR_TRACK_V1):([^\]]+)\]\]$/);
  if(!match)return {notes:raw};
@@ -49,6 +131,7 @@ function rrEncodeShowNotes(show){
  const meta={};
  if(show.trackId){meta.trackId=String(show.trackId);meta.trackTitle=show.trackTitle||"";meta.trackArtist=show.trackArtist||"";meta.trackDurationSeconds=show.trackDurationSeconds||null;}
  if(show.mediaPath){meta.mediaPath=String(show.mediaPath);meta.mediaTitle=show.mediaTitle||"";meta.mediaKind=show.mediaKind||"";}
+ if(show.campaignId)meta.campaignId=String(show.campaignId);
  if(!Object.keys(meta).length)return base||null;
  return base+"\n[[RR_SHOW_V2:"+encodeURIComponent(JSON.stringify(meta))+"]]";
 }
@@ -263,17 +346,110 @@ function renderPrivateJingles(){
 document.querySelectorAll("[data-jingle-filter]").forEach(btn=>btn.onclick=()=>{jingleFilter=btn.dataset.jingleFilter;document.querySelectorAll("[data-jingle-filter]").forEach(x=>x.classList.toggle("active",x===btn));renderPrivateJingles();});
 $("jingleReload")?.addEventListener("click",loadPrivateJingles);
 
+function rrEncodeWav(audioBuffer){
+ const channels=2,sampleRate=audioBuffer.sampleRate,samples=audioBuffer.length,bytesPerSample=2;
+ const dataBytes=samples*channels*bytesPerSample,raw=new ArrayBuffer(44+dataBytes),view=new DataView(raw);
+ const text=(offset,value)=>{for(let i=0;i<value.length;i++)view.setUint8(offset+i,value.charCodeAt(i));};
+ text(0,"RIFF");view.setUint32(4,36+dataBytes,true);text(8,"WAVE");text(12,"fmt ");
+ view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,channels,true);
+ view.setUint32(24,sampleRate,true);view.setUint32(28,sampleRate*channels*bytesPerSample,true);
+ view.setUint16(32,channels*bytesPerSample,true);view.setUint16(34,16,true);text(36,"data");view.setUint32(40,dataBytes,true);
+ const left=audioBuffer.getChannelData(0),right=audioBuffer.numberOfChannels>1?audioBuffer.getChannelData(1):left;
+ let offset=44;
+ for(let i=0;i<samples;i++){
+  const l=Math.max(-1,Math.min(1,left[i])),r=Math.max(-1,Math.min(1,right[i]));
+  view.setInt16(offset,l<0?l*32768:l*32767,true);offset+=2;
+  view.setInt16(offset,r<0?r*32768:r*32767,true);offset+=2;
+ }
+ return new Blob([raw],{type:"audio/wav"});
+}
+async function rrDecodeGeneratedSource(path,context){
+ const url=await signedJingleUrl(path),response=await fetch(url);
+ if(!response.ok)throw new Error("Eine Audioquelle konnte nicht geladen werden ("+response.status+").");
+ return context.decodeAudioData(await response.arrayBuffer());
+}
+async function rrMasterGeneratedJingle(data){
+ const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+ const AudioCtx=window.AudioContext||window.webkitAudioContext;
+ if(!Offline||!AudioCtx)throw new Error("Dein System unterstützt kein automatisches Audio-Mastering.");
+ const context=new AudioCtx();
+ try{
+  const [voice,music]=await Promise.all([
+   rrDecodeGeneratedSource(data.voicePath,context),
+   rrDecodeGeneratedSource(data.musicPath,context)
+  ]);
+  const requested=Math.max(3,Math.min(60,Number(jingleLength.slice(0,-1))||10));
+  const duration=Math.max(voice.duration+.75,requested);
+  if(duration>61)throw new Error("Die Sprachaufnahme ist länger als das erlaubte Jingle-Master.");
+  const sampleRate=48000,frames=Math.ceil(duration*sampleRate),offline=new Offline(2,frames,sampleRate);
+  const compressor=offline.createDynamicsCompressor();
+  compressor.threshold.value=-17;compressor.knee.value=16;compressor.ratio.value=3.2;
+  compressor.attack.value=.004;compressor.release.value=.22;compressor.connect(offline.destination);
+  const bed=offline.createBufferSource(),bedGain=offline.createGain();
+  bed.buffer=music;bed.loop=true;
+  const musicVolume=.10;
+  bedGain.gain.setValueAtTime(.0001,0);
+  bedGain.gain.linearRampToValueAtTime(musicVolume,.4);
+  bedGain.gain.setValueAtTime(musicVolume,Math.max(.45,duration-.9));
+  bedGain.gain.linearRampToValueAtTime(.0001,duration);
+  bed.connect(bedGain);bedGain.connect(compressor);bed.start(0);bed.stop(duration);
+  const voiceSource=offline.createBufferSource(),voiceGain=offline.createGain();
+  voiceSource.buffer=voice;voiceGain.gain.setValueAtTime(.0001,0);
+  voiceGain.gain.linearRampToValueAtTime(1.08,.32);
+  voiceGain.gain.setValueAtTime(1.08,Math.max(.33,voice.duration+.2));
+  voiceGain.gain.linearRampToValueAtTime(.0001,Math.min(duration,voice.duration+.65));
+  voiceSource.connect(voiceGain);voiceGain.connect(compressor);voiceSource.start(.18);
+  const mixed=await offline.startRendering();
+  return {blob:rrEncodeWav(mixed),duration:mixed.duration};
+ }finally{await context.close().catch(()=>{});}
+}
+async function rrSaveFinishedJingle(data,title){
+ const master=await rrMasterGeneratedJingle(data);
+ $("jingleBriefStatus").textContent="MASTERING FERTIG · SENDERTIGER WAV-JINGLE WIRD PRIVAT GESPEICHERT …";
+ const safe=title.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g,"_").slice(0,100)||"Reckless-Jingle";
+ const fileName=safe+".wav",path="jingles/final/"+supabaseSession.user.id+"/"+Date.now()+"_"+safe+".wav";
+ const upload=await fetch(SUPABASE_URL+"/storage/v1/object/studio-media/"+path,{
+  method:"POST",headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:"Bearer "+supabaseSession.access_token,"Content-Type":"audio/wav","x-upsert":"false"},body:master.blob
+ });
+ const uploadData=await upload.json().catch(()=>({}));
+ if(!upload.ok)throw new Error(uploadData.message||uploadData.error||"Der fertige Jingle konnte nicht gespeichert werden.");
+ const rows=await supabaseRequest("/rest/v1/media_assets?select=id,object_path,file_name,mime_type,size_bytes,alt_text,created_at",{
+  method:"POST",headers:{Authorization:"Bearer "+supabaseSession.access_token,Prefer:"return=representation"},
+  body:JSON.stringify({bucket:"studio-media",object_path:path,file_name:fileName,mime_type:"audio/wav",size_bytes:master.blob.size,alt_text:jingleKind+" · final · "+jingleStructure+" · "+jingleVoice+" · KI-Musikbett + KI-Sprecher · privat",uploaded_by:supabaseSession.user.id})
+ });
+ const asset=Array.isArray(rows)?rows[0]:rows;if(!asset?.id)throw new Error("Audio wurde gespeichert, aber der Medieneintrag konnte nicht angelegt werden.");
+ await supabaseRequest("/rest/v1/audio_generation_jobs?id=eq."+encodeURIComponent(data.jobId),{
+  method:"PATCH",headers:{Authorization:"Bearer "+supabaseSession.access_token,Prefer:"return=minimal"},
+  body:JSON.stringify({status:"completed",media_asset_id:asset.id,completed_at:new Date().toISOString(),error_message:null})
+ });
+ return {...asset,duration:master.duration};
+}
 $("jingleGenerateButton")?.addEventListener("click",async()=>{
- const text=$("jingleText").value.trim(),voiceId=$("jingleVoiceId").value.trim(),title=$("jingleTitle").value.trim()||"Reckless Records Jingle";
+ const text=$("jingleText").value.trim(),voiceId=$("jingleVoiceId").value.trim();
+ const title=$("jingleTitle").value.trim()||"Reckless Records Jingle";
  if(!text||!voiceId){$("jingleBriefStatus").textContent="JINGLE-TEXT UND ELEVENLABS VOICE-ID ERFORDERLICH";return;}
  if(!supabaseSession?.access_token){$("jingleBriefStatus").textContent="SUPABASE-ANMELDUNG ERFORDERLICH";return;}
- const btn=$("jingleGenerateButton");btn.disabled=true;$("jingleBriefStatus").textContent="KI-STIMME WIRD ERZEUGT …";
+ const btn=$("jingleGenerateButton");btn.disabled=true;
+ $("jingleBriefStatus").textContent="KI-SPRECHSTIMME UND INSTRUMENTAL-MUSIK WERDEN ERZEUGT …";
+ let jobId=null;
  try{
-  const response=await fetch(SUPABASE_URL+"/functions/v1/jingle-generate",{method:"POST",headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:"Bearer "+supabaseSession.access_token,"Content-Type":"application/json"},body:JSON.stringify({title,text,voiceId,kind:jingleKind,style:$("jingleStyle").value,structure:jingleStructure,voiceProfile:jingleVoice,durationLabel:jingleLength})});
-  const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Generierung fehlgeschlagen ("+response.status+")");
-  $("jingleBriefStatus").textContent="KI-STIMME ERZEUGT · PRIVAT GESPEICHERT · NICHT VERÖFFENTLICHT";await loadPrivateJingles();
- }catch(err){$("jingleBriefStatus").textContent="KI-GENERIERUNG NICHT VERFÜGBAR: "+err.message;}
- finally{btn.disabled=false;}
+  const response=await fetch(SUPABASE_URL+"/functions/v1/jingle-generate",{
+   method:"POST",headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:"Bearer "+supabaseSession.access_token,"Content-Type":"application/json"},
+   body:JSON.stringify({title,text,voiceId,kind:jingleKind,style:$("jingleStyle").value,structure:jingleStructure,voiceProfile:jingleVoice,durationLabel:jingleLength,musicPrompt:$("jingleMusicPrompt")?.value||""})
+  });
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||"Generierung fehlgeschlagen ("+response.status+")");
+  jobId=data.jobId;
+  const asset=await rrSaveFinishedJingle(data,title);
+  $("jingleBriefStatus").textContent="SENDERTIGER JINGLE ERSTELLT · "+asset.file_name+" · "+Math.round(asset.duration)+" SEK. · WAV MASTER";
+  await loadPrivateJingles();
+ }catch(error){
+  if(jobId)await supabaseRequest("/rest/v1/audio_generation_jobs?id=eq."+encodeURIComponent(jobId),{
+   method:"PATCH",headers:{Authorization:"Bearer "+supabaseSession.access_token,Prefer:"return=minimal"},
+   body:JSON.stringify({status:"failed",error_message:String(error.message||error).slice(0,900)})
+  }).catch(()=>{});
+  $("jingleBriefStatus").textContent="JINGLE-KOMPOSITION FEHLGESCHLAGEN: "+error.message;
+ }finally{btn.disabled=false;}
 });
 $("jingleUploadButton")?.addEventListener("click",async()=>{
  const files=[...($("jingleUploadFiles").files||[])];if(!files.length){$("jingleUploadStatus").textContent="BITTE ZUERST AUDIODATEIEN AUSWÄHLEN";return;}
@@ -375,12 +551,45 @@ $("saveRunNotes")?.addEventListener("click",()=>{const id=$("runShowSelect").val
 
 // ---- promo planner ----
 let promos=read("rr_promos");
+function renderPromoImageOptions(){
+ const select=$("promoImageAsset");if(!select)return;
+ const current=select.value;select.innerHTML='<option value="">Kein Kampagnenbild</option>'+studioMediaAssets.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.file_name)+'</option>').join("");
+ if(studioMediaAssets.some(x=>x.id===current))select.value=current;
+}
 function renderPromos(){
- $("promoList").innerHTML=promos.length?promos.slice().reverse().map((p,rev)=>{const i=promos.length-1-rev;return `<div class="item"><strong>${esc(p.name)}</strong><small>${esc(p.channel)} · ${esc(p.date||"Termin offen")}</small><p>${esc(p.text)}</p><div class="item-actions"><button class="mini" data-copy-promo="${i}">TEXT KOPIEREN</button><button class="mini" data-delete-promo="${i}">LÖSCHEN</button></div></div>`}).join(""):'<div class="empty">Noch keine Kampagnen geplant.</div>';
+ const host=$("promoList");if(!host)return;
+ host.innerHTML=promos.length?promos.slice().reverse().map((p,rev)=>{
+  const i=promos.length-1-rev;
+  return '<div class="item promo-item">'+(p.imagePath?'<img class="promo-thumb" data-promo-thumb="'+i+'" alt="'+esc(p.imageName||p.name)+'">':"")+'<div class="promo-item-copy"><strong>'+esc(p.name)+'</strong><small>'+esc(p.channel)+' · '+esc(p.date||"Termin offen")+' · '+esc(p.status||"Entwurf")+'</small><p>'+esc(p.text)+'</p><div class="item-actions"><button class="mini" data-copy-promo="'+i+'">TEXT KOPIEREN</button><button class="mini" data-promo-status="'+i+'">STATUS ÄNDERN</button><button class="danger-mini" data-delete-promo="'+i+'">LÖSCHEN</button></div></div></div>';
+ }).join(""):'<div class="empty">Noch keine Kampagnen geplant.</div>';
  document.querySelectorAll("[data-copy-promo]").forEach(b=>b.onclick=()=>navigator.clipboard?.writeText(promos[Number(b.dataset.copyPromo)].text));
  document.querySelectorAll("[data-delete-promo]").forEach(b=>b.onclick=()=>{promos.splice(Number(b.dataset.deletePromo),1);write("rr_promos",promos);renderPromos();});
+ document.querySelectorAll("[data-promo-status]").forEach(b=>b.onclick=()=>{const p=promos[Number(b.dataset.promoStatus)],states=["Entwurf","Freigegeben","Geplant"];p.status=states[(states.indexOf(p.status||"Entwurf")+1)%states.length];write("rr_promos",promos);renderPromos();});
+ document.querySelectorAll("[data-promo-thumb]").forEach(async img=>{const p=promos[Number(img.dataset.promoThumb)];if(p?.imagePath){try{const url=await signedJingleUrl(p.imagePath);img.src=url;img.onclick=()=>openMediaPreview(url,p.imageName||p.name);}catch{img.alt="Kampagnenbild nicht verfügbar";}}});
+ renderPromoImageOptions();
 }
-$("promoForm")?.addEventListener("submit",e=>{e.preventDefault();promos.push({name:$("promoName").value,channel:$("promoChannel").value,date:$("promoDate").value,text:$("promoText").value,created:Date.now()});write("rr_promos",promos);e.target.reset();renderPromos();});
+function rrPromoCopySuggestion(){
+ const name=$("promoName").value.trim()||"Reckless Records";
+ const channel=$("promoChannel").value,brief=$("promoBrief").value.trim(),date=$("promoDate").value;
+ const dateText=date?new Date(date).toLocaleString("de-DE"):"Bald live";
+ const message=brief||"Schalte ein, entdecke neue Musik und sei bei der nächsten Sendung dabei.";
+ let result="";
+ if(channel==="Instagram"||channel==="TikTok")result="🔥 "+name+"\n\n"+message+"\n\n"+dateText+"\n\n#RecklessRecords #Radio #Live";
+ else if(channel==="Discord")result="📻 **"+name+"**\n\n"+message+"\n\n"+dateText+"\n\nSchaltet ein und seid dabei!";
+ else if(channel==="Facebook")result="📻 "+name+"\n\n"+message+"\n\nTermin: "+dateText+"\n\nReckless Records – einschalten und mitmachen!";
+ else result=name+"\n\n"+message+"\n\nTermin: "+dateText+"\n\nJetzt bei Reckless Records einschalten.";
+ $("promoText").value=result;
+ const status=$("promoStatus");if(status)status.textContent="KANAL-SPEZIFISCHER TEXTVORSCHLAG ERSTELLT · BITTE PRÜFEN UND ANPASSEN";
+}
+$("promoAssist")?.addEventListener("click",rrPromoCopySuggestion);
+$("promoClear")?.addEventListener("click",()=>{$("promoForm").reset();$("promoStatus").textContent="FORMULAR ZURÜCKGESETZT";});
+$("promoForm")?.addEventListener("submit",e=>{
+ e.preventDefault();
+ const image=studioMediaAssets.find(x=>x.id===$("promoImageAsset")?.value)||null;
+ promos.push({id:crypto.randomUUID(),name:$("promoName").value,channel:$("promoChannel").value,date:$("promoDate").value,text:$("promoText").value,imageId:image?.id||"",imagePath:image?.object_path||"",imageName:image?.file_name||"",status:$("promoDate").value?"Geplant":"Entwurf",created:Date.now()});
+ write("rr_promos",promos);e.target.reset();renderPromos();
+ const status=$("promoStatus");if(status)status.textContent="KAMPAGNE GESPEICHERT · NICHT AUTOMATISCH VERÖFFENTLICHT";
+});
 
 async function openWebsiteAdmin(){
  const status=$("websiteOpenStatus");
@@ -552,14 +761,15 @@ document.querySelectorAll("[data-laut-tab]").forEach(btn=>btn.addEventListener("
 function render(){
  $("showCount").textContent=shows.length;$("articleCount").textContent=articles.length;
  $("showList").innerHTML=shows.length?shows.slice().reverse().map((s,i)=>`<div class="item"><strong>${esc(s.title)}</strong><small>${esc(s.date)} · ${esc(s.time)} · ${esc(s.host||"Kein Moderator")} · ${esc(s.type)}</small><div class="item-actions"><button class="mini" onclick="deleteShow(${shows.length-1-i})">LÖSCHEN</button></div></div>`).join(""):'<div class="empty">Noch keine Shows geplant.</div>';
- $("articleList").innerHTML=articles.length?articles.slice().reverse().map((a,i)=>`<div class="item"><strong>${esc(a.title)}</strong><small>${esc(a.category)} · ${esc(a.author||"Redaktion")} · ${new Date(a.saved).toLocaleString("de-DE")}</small><div class="item-actions"><button class="mini" onclick="editArticle(${articles.length-1-i})">BEARBEITEN</button><button class="mini" onclick="deleteArticle(${articles.length-1-i})">LÖSCHEN</button></div></div>`).join(""):'<div class="empty">Noch keine Artikel gespeichert.</div>';
+ $("articleList").innerHTML=articles.length?articles.slice().reverse().map((a,i)=>`<div class="item article-list-item">${a.imagePath?`<img class="article-list-thumb" data-article-thumb="${articles.length-1-i}" alt="${esc(a.imageName||a.title)}">`:""}<div class="article-list-copy"><strong>${esc(a.title)}</strong><small>${esc(a.category)} · ${esc(a.author||"Redaktion")} · ${esc(a.status||"Entwurf")}${a.publishAt?" · Geplant: "+esc(a.publishAt):""} · ${Number(a.gallery?.length||0)} Galeriebilder</small></div><div class="item-actions"><button class="mini" onclick="editArticle(${articles.length-1-i})">BEARBEITEN</button><button class="mini" onclick="deleteArticle(${articles.length-1-i})">LÖSCHEN</button></div></div>`).join(""):'<div class="empty">Noch keine Artikel gespeichert.</div>';
+ renderArticleImageThumbs();
  $("publishItem").innerHTML=( $("publishType").value==="article"?articles.map((a,i)=>`<option value="${i}">${esc(a.title)}</option>`):shows.map((s,i)=>`<option value="${i}">${esc(s.title)}</option>`)).join("")||'<option value="">Keine Inhalte vorhanden</option>';
  $("activity").innerHTML=[...articles.map(a=>({name:"Artikel: "+a.title,date:a.saved})),...shows.map(s=>({name:"Show: "+s.title,date:s.saved}))].sort((a,b)=>b.date-a.date).slice(0,8).map(x=>`<div class="item"><strong>${esc(x.name)}</strong><small>${new Date(x.date).toLocaleString("de-DE")}</small></div>`).join("")||'<div class="empty">Noch keine Aktivitäten. Lege deine erste Show oder deinen ersten Artikel an.</div>';
  drawTimeline();
 }
 window.deleteShow=i=>{const item=shows[i];if(item?.id){const ids=JSON.parse(localStorage.getItem("rr_deleted_show_ids")||"[]");ids.push(item.id);localStorage.setItem("rr_deleted_show_ids",JSON.stringify([...new Set(ids)]));}shows.splice(i,1);write("rr_shows",shows);syncCloudShows(true);render()};
-window.deleteArticle=i=>{articles.splice(i,1);write("rr_articles",articles);render()};
-window.editArticle=i=>{let a=articles[i];$("articleTitle").value=a.title;$("articleCategory").value=a.category;$("articleAuthor").value=a.author;$("articleExcerpt").value=a.excerpt;$("articleBody").value=a.body;articles.splice(i,1);write("rr_articles",articles);render();window.scrollTo(0,0)};
+window.deleteArticle=i=>{const article=articles[i];if(article?.id){const ids=JSON.parse(localStorage.getItem("rr_deleted_article_ids")||"[]");ids.push(article.id);localStorage.setItem("rr_deleted_article_ids",JSON.stringify([...new Set(ids)]));}articles.splice(i,1);write("rr_articles",articles);syncCloudArticles(true);render()};
+window.editArticle=i=>{const a=articles[i];if(!a)return;articleEditingId=a.id||null;$("articleTitle").value=a.title;$("articleCategory").value=a.category;$("articleAuthor").value=a.author;$("articleExcerpt").value=a.excerpt;$("articleBody").value=a.body;$("articleImageAsset").value=a.imageId||"";$("articleImageFile").value="";$("articleSeoTitle").value=a.seoTitle||"";$("articleSeoDescription").value=a.seoDescription||"";$("articleStatus").value=a.status||"Entwurf";$("articlePublishAt").value=a.publishAt||"";articleGalleryItems=Array.isArray(a.gallery)?a.gallery.slice():[];articleGalleryNewFiles=[];articleGalleryObjectUrls.forEach(url=>URL.revokeObjectURL(url));articleGalleryObjectUrls=[];if(a.imagePath)setArticleImagePreview({object_path:a.imagePath,file_name:a.imageName||a.title});else setArticleImagePreview(null);renderArticleGalleryOptions();renderArticleGalleryPreview();articles.splice(i,1);write("rr_articles",articles);renderArticleLivePreview();render();window.scrollTo(0,0)};
 $("showForm").onsubmit=e=>{e.preventDefault();const block={title:$("showTitle").value,time:$("showTime").value,date:selectedDate,duration:Number($("showDuration").value),host:$("showHost").value,type:$("showType").value,saved:Date.now()};
  if(findOverlap(block,-1)){showWarning("ZEITKONFLIKT: Dieser Block überschneidet sich mit einem vorhandenen Block am "+selectedDate+". Bitte ändere Startzeit oder Dauer.");return;}
  shows.push(block);write("rr_shows",shows);syncCloudShows(true);e.target.reset();$("showTime").value="18:00";render();};
@@ -749,6 +959,99 @@ async function rrGenerateAiDayPlan(){
 }
 $("generateAiDayPlan")?.addEventListener("click",rrGenerateAiDayPlan);
 
+async function runRadioProducer(){
+ const button=$("runRadioProducer"),status=$("producerStatus");
+ const date=$("producerDate")?.value||selectedDate;
+ const parse=value=>{const [h,m]=String(value||"").split(":").map(Number);return h*60+m;};
+ const start=parse($("producerStart")?.value||"18:00"),end=parse($("producerEnd")?.value||"22:00");
+ if(!Number.isInteger(start)||!Number.isInteger(end)||start<0||end>1440||end<=start){if(status)status.textContent="UNGÜLTIGES ZEITFENSTER · Start und Ende prüfen.";return;}
+ const brief=$("producerBrief")?.value.trim()||"";
+ if(brief.length<8){if(status)status.textContent="BITTE EIN KURZES SENDUNGS-BRIEFING EINGEBEN.";return;}
+ const title=$("producerTitle")?.value.trim()||"Reckless Records Live";
+ const currentDay=shows.filter(x=>x.date===date);
+ if(currentDay.length&&!confirm("Der AI Producer ersetzt "+currentDay.length+" vorhandene Blöcke am "+date+". Andere Tage bleiben erhalten. Fortfahren?"))return;
+ if(button)button.disabled=true;
+ if(status)status.textContent="AI RADIO PRODUCER ANALYSIERT BRIEFING UND INVENTAR …";
+ try{
+  if(!supabaseSession?.access_token)throw new Error("Bitte zuerst im Studio anmelden.");
+  await loadPrivateJingles();
+  const assets=Array.isArray(privateJingles)?privateJingles:[];
+  const stationJingles=assets.filter(x=>(/station/i.test(String(x.alt_text||""))||/final/i.test(String(x.alt_text||"")))&&!/advertising|werbung/i.test(String(x.alt_text||"")));
+  const advertising=assets.filter(x=>/advertising|werbung/i.test(String(x.alt_text||"")));
+  const activeCampaigns=rrAds.filter(x=>["Aktiv","Freigegeben"].includes(x.status)&&x.mediaPath&&date>=x.start&&date<=x.end);
+  const tracks=rrTracks.map(track=>{
+   const id=rrPlannerTrackKey(track);
+   const seconds=Number(track.duration_seconds||track.durationSeconds||track.duration);
+   return {
+    id,title:track.title||track.file_name||"Unbekannter Titel",artist:track.artist||"",
+    genre:track.genre||"",playlist:track.playlist||"",rotation:track.rotation||"B",
+    duration_min:Number.isFinite(seconds)&&seconds>0?Math.max(1,Math.ceil(seconds/60)):4
+   };
+  }).filter(track=>track.id);
+  if(!tracks.length)throw new Error("Keine Cloud-/IndexedDB-Tracks mit einer gültigen Track-ID gefunden. Bitte die Musikbibliothek aktualisieren.");
+  const response=await fetch(SUPABASE_URL+"/functions/v1/radio-producer",{
+   method:"POST",
+   headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:"Bearer "+supabaseSession.access_token,"Content-Type":"application/json"},
+   body:JSON.stringify({
+    brief,title,date,start_minute:start,end_minute:end,
+    top_hour:$("producerNews")?.checked===true,
+    commercial_breaks:$("producerBreaks")?.checked===true,
+    moderation:$("producerModeration")?.checked===true,
+    tracks,
+    jingles:stationJingles.map(asset=>({id:asset.id,title:asset.file_name,kind:"station"})),
+    advertisements:advertising.map(asset=>({id:asset.id,title:asset.file_name,kind:"advertising"})),
+    campaigns:activeCampaigns.map(campaign=>({id:campaign.id,title:campaign.name,client:campaign.client,media_asset_id:campaign.mediaId||""}))
+   })
+  });
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(result.error||"AI Radio Producer fehlgeschlagen ("+response.status+").");
+  if(!Array.isArray(result.blocks)||!result.blocks.length)throw new Error("Der AI Producer hat keinen Sendeplan zurückgegeben.");
+  const kinds={song:"Song",moderation:"Moderation",news:"News",traffic:"Traffic",jingle:"Jingle",advertisement:"Werbung",intro:"Intro",interview:"Interview"};
+  const toTime=minute=>String(Math.floor(minute/60)%24).padStart(2,"0")+":"+String(minute%60).padStart(2,"0");
+  const assetById=new Map(assets.map(asset=>[String(asset.id),asset]));
+  const campaignById=new Map(rrAds.map(campaign=>[String(campaign.id),campaign]));
+  const generated=result.blocks.map(item=>{
+   const type=kinds[item.kind];if(!type)throw new Error("Unbekannter Blocktyp aus dem AI Producer: "+item.kind);
+   const minute=Number(item.start_minute),duration=Number(item.duration_minute);
+   if(!Number.isInteger(minute)||!Number.isInteger(duration)||minute<start||minute+duration>end||duration<1)throw new Error("Der AI Producer hat einen Block außerhalb des Zeitfensters erzeugt.");
+   const time=toTime(minute),base={title:String(item.title||type),type,time,date,duration,host:String(item.host||""),notes:String(item.note||""),saved:Date.now()};
+   if(item.kind==="song"){
+    const track=rrPlannerTrackById(item.track_id);if(!track)throw new Error("Der AI Producer hat einen Song ohne gültige Musikbibliothek-Verknüpfung ausgewählt.");
+    const song=rrPlannerSongBlock(track,time);return {...song,...base,title:song.title,trackId:rrPlannerTrackKey(track),date,duration,host:base.host||"AI Radio Producer"};
+   }
+   if(item.kind==="jingle"){
+    const asset=assetById.get(String(item.media_asset_id||""));
+    return {...base,mediaPath:asset?.object_path||"",mediaTitle:asset?.file_name||base.title,mediaKind:"station"};
+   }
+   if(item.kind==="advertisement"){
+    const campaign=campaignById.get(String(item.campaign_id||""));
+    const asset=assetById.get(String(item.media_asset_id||""));
+    return {...base,mediaPath:campaign?.mediaPath||asset?.object_path||"",mediaTitle:campaign?.mediaTitle||asset?.file_name||base.title,mediaKind:"advertising",campaignId:campaign?.id||""};
+   }
+   return base;
+  });
+  generated.sort((a,b)=>minutesOf(a)-minutesOf(b));
+  for(let i=1;i<generated.length;i++){
+   const previous=generated[i-1],current=generated[i];
+   if(minutesOf(current)<minutesOf(previous)+Number(previous.duration||1))throw new Error("Der AI Producer hat eine Zeitüberschneidung erzeugt. Bitte erneut planen.");
+  }
+  const preserved=shows.filter(x=>x.date!==date);
+  shows.splice(0,shows.length,...preserved,...generated);
+  shows.sort((a,b)=>String(a.date).localeCompare(String(b.date))||minutesOf(a)-minutesOf(b));
+  selectedDate=date;write("rr_shows",shows);syncCloudShows(true);
+  rrAutoDjScheduleGuard=true;rrWrite("rr_auto_dj_schedule_guard",true);rrAutoDjLastBlockKey="";
+  if($("autoDjScheduleGuard"))$("autoDjScheduleGuard").checked=true;
+  render();renderAutomationDesk();
+  const missing=generated.filter(x=>["Jingle","Werbung"].includes(x.type)&&!x.mediaPath).length;
+  if(status)status.textContent="OPENAI AI-PRODUCER · "+generated.length+" BLÖCKE · "+(result.model||"GPT-6.2 Sol")+" · "+(result.summary||"Sendeplan erstellt.")+(missing?" · "+missing+" AUDIO-ZUORDNUNGEN OFFEN":"");
+  $("plannerActionStatus").textContent="KI-Sendeplan gespeichert · "+generated.length+" Blöcke · jeden Block frei bearbeiten.";
+ }catch(error){
+  if(status)status.textContent="AI PRODUCER NICHT VERFÜGBAR · "+error.message;
+ }finally{if(button)button.disabled=false;}
+}
+$("producerDate")?.addEventListener("focus",()=>{if(!$("producerDate").value)$("producerDate").value=selectedDate;});
+$("producerDate")?.addEventListener("change",()=>{});
+$("runRadioProducer")?.addEventListener("click",runRadioProducer);
 
 $("todayPlan")?.addEventListener("click",()=>{selectedDate=todayISO();clearWarning();render();$("blockDetails").textContent="HEUTE · "+new Date(selectedDate+"T12:00:00").toLocaleDateString("de-DE")+" · Tagesplan geöffnet.";});
 $("testPlan")?.addEventListener("click",()=>{const day=blocksForDay();const errors=[];for(const b of day){if(!b.title?.trim())errors.push("Block ohne Titel");if(minutesOf(b)<480||minutesOf(b)+Number(b.duration||10)>1440)errors.push(b.title+" liegt außerhalb 08:00–24:00");}for(let i=1;i<day.length;i++){if(minutesOf(day[i])<minutesOf(day[i-1])+Number(day[i-1].duration||10))errors.push("Überschneidung: "+day[i-1].title+" / "+day[i].title);}$("blockDetails").innerHTML=errors.length?'<div class="notice">PLAN-PRÜFUNG · '+errors.length+' HINWEISE</div>'+errors.map(x=>'<p class="tiny">'+esc(x)+'</p>').join(""):'<div class="statusline">PLAN-PRÜFUNG ERFOLGREICH · '+day.length+' BLÖCKE · KEINE ÜBERSCHNEIDUNGEN</div><p class="muted tiny">Dies prüft nur den lokalen Ablaufplan und schaltet nichts live.</p>';});
@@ -803,24 +1106,327 @@ $("smoothPlanTimes")?.addEventListener("click",()=>{
  $("plannerActionStatus").textContent=day.length+" Blöcke wurden lückenlos angeordnet.";
 });
 refreshTemplates();
-$("articleForm").onsubmit=e=>{e.preventDefault();articles.push({title:$("articleTitle").value,category:$("articleCategory").value,author:$("articleAuthor").value,excerpt:$("articleExcerpt").value,body:$("articleBody").value,saved:Date.now()});write("rr_articles",articles);e.target.reset();render();};
-$("clearArticle").onclick=()=>$("articleForm").reset();
+
+async function uploadStudioImage(file,category="other"){
+ if(!file||!String(file.type||"").startsWith("image/"))throw new Error("Bitte eine gültige Bilddatei auswählen.");
+ if(!supabaseSession?.access_token||!supabaseSession.user?.id)throw new Error("Bitte zuerst im Studio anmelden.");
+ if(file.size>25*1024*1024)throw new Error("Das Bild darf höchstens 25 MB groß sein.");
+ const safe=file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g,"_").slice(-120)||"bild";
+ const path="images/"+supabaseSession.user.id+"/"+crypto.randomUUID()+"-"+safe;
+ const upload=await fetch(SUPABASE_URL+"/storage/v1/object/studio-media/"+path,{
+  method:"POST",headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:"Bearer "+supabaseSession.access_token,"Content-Type":file.type,"x-upsert":"false"},body:file
+ });
+ const uploadData=await upload.json().catch(()=>({}));
+ if(!upload.ok)throw new Error(uploadData.message||uploadData.error||"Bild-Upload fehlgeschlagen.");
+ try{
+  const rows=await supabaseRequest("/rest/v1/media_assets?select=id,object_path,file_name,mime_type,size_bytes,alt_text,created_at",{
+   method:"POST",headers:{Authorization:"Bearer "+supabaseSession.access_token,Prefer:"return=representation"},
+   body:JSON.stringify({bucket:"studio-media",object_path:path,file_name:file.name,mime_type:file.type,size_bytes:file.size,alt_text:"image · "+String(category||"other").toLowerCase(),uploaded_by:supabaseSession.user.id})
+  });
+  const asset=Array.isArray(rows)?rows[0]:rows;
+  if(!asset?.id)throw new Error("Medieneintrag konnte nicht angelegt werden.");
+  studioMediaAssets=[asset,...studioMediaAssets.filter(x=>x.id!==asset.id)];
+  renderStudioMediaAssets();renderArticleImageOptions();
+  return asset;
+ }catch(error){
+  await fetch(SUPABASE_URL+"/storage/v1/object/studio-media/"+path,{method:"DELETE",headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:"Bearer "+supabaseSession.access_token}}).catch(()=>{});
+  throw error;
+ }
+}
+async function loadStudioMediaAssets(options={}){
+ const host=$("mediaList");
+ if(host&&!options.silent)host.innerHTML='<div class="empty">BILDERBIBLIOTHEK WIRD GELADEN …</div>';
+ if(!supabaseSession?.access_token){
+  if(host)host.innerHTML='<div class="empty">Bitte anmelden, um die private Bilderbibliothek zu laden.</div>';
+  renderArticleImageOptions();return;
+ }
+ try{
+  studioMediaAssets=await supabaseRequest("/rest/v1/media_assets?bucket=eq.studio-media&select=id,object_path,file_name,mime_type,size_bytes,alt_text,created_at&object_path=like.images%25&order=created_at.desc",{headers:{Authorization:"Bearer "+supabaseSession.access_token}});
+  renderStudioMediaAssets();renderArticleImageOptions();
+  renderArticleImageThumbs();
+ }catch(error){
+  if(host)host.innerHTML='<div class="notice">BILDERBIBLIOTHEK NICHT VERFÜGBAR · '+esc(error.message)+'</div>';
+ }
+}
+async function cropStudioImage(asset,aspectRatio,label){
+ const status=$("mediaUploadStatus");
+ try{
+  if(status)status.textContent="COVER-ZUSCHNITT WIRD ERSTELLT · "+asset.file_name;
+  const url=await signedJingleUrl(asset.object_path),response=await fetch(url);
+  if(!response.ok)throw new Error("Originalbild konnte nicht geladen werden.");
+  const bitmap=await createImageBitmap(await response.blob());
+  const sourceRatio=bitmap.width/bitmap.height;
+  let sx=0,sy=0,sw=bitmap.width,sh=bitmap.height;
+  if(sourceRatio>aspectRatio){sw=Math.round(bitmap.height*aspectRatio);sx=Math.floor((bitmap.width-sw)/2);}
+  else{sh=Math.round(bitmap.width/aspectRatio);sy=Math.floor((bitmap.height-sh)/2);}
+  const canvas=document.createElement("canvas");
+  canvas.width=sw;canvas.height=sh;
+  const context=canvas.getContext("2d");if(!context)throw new Error("Canvas konnte nicht initialisiert werden.");
+  context.drawImage(bitmap,sx,sy,sw,sh,0,0,sw,sh);bitmap.close();
+  const blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error("Bildzuschnitt konnte nicht codiert werden.")),"image/jpeg",.92));
+  const safe=asset.file_name.replace(/\.[^.]+$/,"").slice(0,90)||"bild";
+  const file=new File([blob],safe+"-"+label+".jpg",{type:"image/jpeg"});
+  const category=String(asset.alt_text||"").split("·").pop().trim().toLowerCase()||"other";
+  await uploadStudioImage(file,category);
+  if(status)status.textContent="ZUSCHNITT GESPEICHERT · "+file.name;
+ }catch(error){if(status)status.textContent="ZUSCHNITT FEHLGESCHLAGEN · "+error.message;}
+}
+function renderArticleImageOptions(){
+ const select=$("articleImageAsset");if(select){
+  const selected=select.value;
+  select.innerHTML='<option value="">Kein Artikelbild</option>'+studioMediaAssets.map(asset=>'<option value="'+esc(asset.id)+'">'+esc(asset.file_name)+'</option>').join("");
+  if(studioMediaAssets.some(asset=>asset.id===selected))select.value=selected;
+ }
+ renderArticleInlineImageOptions();
+ renderArticleGalleryOptions();
+}
+function renderArticleInlineImageOptions(){
+ const select=$("articleInlineImageAsset");if(!select)return;
+ const selected=select.value;
+ select.innerHTML='<option value="">Bild auswählen …</option>'+studioMediaAssets.map(asset=>'<option value="'+esc(asset.id)+'">'+esc(asset.file_name)+'</option>').join("");
+ if(studioMediaAssets.some(asset=>asset.id===selected))select.value=selected;
+}
+function renderArticleGalleryOptions(){
+ const select=$("articleGalleryAssets");if(!select)return;
+ const selected=new Set(articleGalleryItems.map(item=>String(item.id||"")));
+ select.innerHTML=studioMediaAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(selected.has(String(asset.id))?"selected":"")+'>'+esc(asset.file_name)+'</option>').join("");
+}
+function renderArticleGalleryPreview(){
+ const host=$("articleGalleryPreview");if(!host)return;
+ const saved=articleGalleryItems.map((item,i)=>'<div class="article-gallery-thumb"><img data-article-gallery-saved="'+i+'" alt="'+esc(item.file_name||"Artikelbild")+'"><small>'+esc(item.file_name||"Bild")+'</small></div>');
+ const fresh=articleGalleryObjectUrls.map((url,i)=>'<div class="article-gallery-thumb"><img src="'+url+'" alt="'+esc(articleGalleryNewFiles[i]?.name||"Neues Bild")+'"><small>'+esc(articleGalleryNewFiles[i]?.name||"Neues Bild")+'</small></div>');
+ host.innerHTML=[...saved,...fresh].join("")||'<div class="empty">Noch keine Galeriebilder ausgewählt.</div>';
+ articleGalleryItems.forEach(async(item,i)=>{
+  if(!item.object_path)return;
+  try{const url=await signedJingleUrl(item.object_path);const img=host.querySelector('[data-article-gallery-saved="'+i+'"]');if(img){img.src=url;img.onclick=()=>openMediaPreview(url,item.file_name||"Artikelbild");}}catch{}
+ });
+ renderArticleLivePreview();
+}
+function renderArticleLivePreview(){
+ const host=$("articleLivePreview");if(!host)return;
+ const title=$("articleTitle")?.value.trim()||"Deine Artikelüberschrift";
+ const excerpt=$("articleExcerpt")?.value.trim()||"Hier erscheint die Kurzbeschreibung.";
+ const body=$("articleBody")?.value||"Hier erscheint dein Artikeltext.";
+ const seo=$("articleSeoTitle")?.value.trim()||title;
+ const desc=$("articleSeoDescription")?.value.trim()||excerpt;
+ const imageWrap=$("articleImagePreviewWrap"),image=$("articleImagePreview");
+ const cover=imageWrap&&!imageWrap.hidden&&image?.src?'<img class="article-live-cover" src="'+image.src+'" alt="'+esc(image.alt||title)+'">':"";
+ const savedGallery=articleGalleryItems.map((item,i)=>'<img data-article-live-saved="'+i+'" alt="'+esc(item.file_name||"Galeriebild")+'">').join("");
+ const freshGallery=articleGalleryObjectUrls.map((url,i)=>'<img src="'+url+'" alt="'+esc(articleGalleryNewFiles[i]?.name||"Galeriebild")+'">').join("");
+ const bodyMarkup=esc(body).replace(/\[\[rr-image:([a-z0-9-]+)\]\]/gi,'<img class="article-inline-preview-image" data-article-inline-id="$1" alt="Artikelbild">').replace(/\n/g,"<br>");
+ host.innerHTML='<div class="detail-label">LIVE-VORSCHAU · '+esc($("articleStatus")?.value||"Entwurf").toUpperCase()+'</div><div class="article-live-seo"><b>SEO TITLE</b> '+esc(seo)+'<small>'+esc(desc)+'</small></div><article>'+cover+'<h3>'+esc(title)+'</h3><p class="article-live-excerpt">'+esc(excerpt)+'</p><div class="article-live-body">'+bodyMarkup+'</div><div class="article-live-gallery">'+savedGallery+freshGallery+'</div></article>';
+ articleGalleryItems.forEach(async(item,i)=>{
+  if(!item.object_path)return;
+  try{const url=await signedJingleUrl(item.object_path);const img=host.querySelector('[data-article-live-saved="'+i+'"]');if(img){img.src=url;img.onclick=()=>openMediaPreview(url,item.file_name||"Galeriebild");}}catch{}
+ });
+ const inlineIds=[...body.matchAll(/\[\[rr-image:([a-z0-9-]+)\]\]/gi)].map(match=>match[1]);
+ inlineIds.forEach(async id=>{
+  const asset=studioMediaAssets.find(item=>String(item.id)===String(id))||articleGalleryItems.find(item=>String(item.id)===String(id));
+  if(!asset?.object_path)return;
+  try{const url=await signedJingleUrl(asset.object_path);const img=host.querySelector('[data-article-inline-id="'+id+'"]');if(img){img.src=url;img.onclick=()=>openMediaPreview(url,asset.file_name||"Artikelbild");}}catch{}
+ });
+}
+async function setArticleImagePreview(asset){
+ const wrap=$("articleImagePreviewWrap"),img=$("articleImagePreview");
+ if(!wrap||!img)return;
+ if(articleImageObjectUrl){URL.revokeObjectURL(articleImageObjectUrl);articleImageObjectUrl=null;}
+ if(!asset){wrap.hidden=true;img.removeAttribute("src");renderArticleLivePreview();return;}
+ try{
+  const url=await signedJingleUrl(asset.object_path);
+  img.src=url;img.alt=asset.file_name||"Artikelbild";wrap.hidden=false;
+  img.onclick=()=>openMediaPreview(url,asset.file_name||"Artikelbild");
+ }catch(error){wrap.hidden=true;console.warn("Artikelbild-Vorschau:",error.message);}
+}
+function openMediaPreview(url,name){
+ const modal=$("mediaPreviewModal"),img=$("mediaPreviewImage"),caption=$("mediaPreviewName");
+ if(!modal||!img)return;
+ if(mediaPreviewObjectUrl){URL.revokeObjectURL(mediaPreviewObjectUrl);mediaPreviewObjectUrl=null;}
+ if(String(url).startsWith("blob:"))mediaPreviewObjectUrl=url;
+ img.src=url;img.alt=name||"Bildvorschau";if(caption)caption.textContent=name||"";
+ modal.hidden=false;document.body.classList.add("media-preview-open");
+}
+function closeMediaPreview(){
+ const modal=$("mediaPreviewModal");if(modal)modal.hidden=true;
+ const img=$("mediaPreviewImage");if(img)img.removeAttribute("src");
+ if(mediaPreviewObjectUrl){URL.revokeObjectURL(mediaPreviewObjectUrl);mediaPreviewObjectUrl=null;}
+ document.body.classList.remove("media-preview-open");
+}
+async function downloadStudioImage(url,name){
+ try{
+  const response=await fetch(url);if(!response.ok)throw new Error("Download fehlgeschlagen ("+response.status+").");
+  const blob=await response.blob(),objectUrl=URL.createObjectURL(blob),link=document.createElement("a");
+  link.href=objectUrl;link.download=name||"reckless-records-bild";document.body.appendChild(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(objectUrl),1500);
+ }catch(error){alert("Bild konnte nicht heruntergeladen werden: "+error.message);}
+}
+function renderStudioMediaAssets(){
+ const host=$("mediaList");if(!host)return;
+ const q=studioMediaSearch.trim().toLowerCase();
+ const rows=studioMediaAssets.filter(asset=>{
+  const category=String(asset.alt_text||"").split("·").pop().trim().toLowerCase();
+  const matchesCategory=studioMediaCategory==="all"||category===studioMediaCategory;
+  const matchesSearch=!q||(String(asset.file_name||"").toLowerCase().includes(q)||String(asset.alt_text||"").toLowerCase().includes(q));
+  return matchesCategory&&matchesSearch;
+ });
+ host.innerHTML=rows.length?rows.map((asset,i)=>'<article class="media-tile"><button type="button" class="media-thumb-button" data-media-preview="'+i+'" title="Bild groß öffnen"><img data-media-thumb="'+i+'" alt="'+esc(asset.file_name)+'" loading="lazy"></button><b>'+esc(asset.file_name)+'</b><small>'+esc(String(asset.alt_text||"Bild").split("·").pop().trim())+' · '+((Number(asset.size_bytes||0)/1024/1024).toFixed(2))+' MB</small><div class="media-tile-actions"><button type="button" class="mini" data-media-open="'+i+'">GROSS ANSEHEN</button><button type="button" class="mini" data-media-download="'+i+'">DOWNLOAD</button><button type="button" class="mini" data-media-crop16="'+i+'">COVER 16:9</button><button type="button" class="mini" data-media-crop1="'+i+'">SQUARE 1:1</button></div></article>').join(""):'<div class="empty">'+(studioMediaAssets.length?"Keine Bilder passen zu Suche oder Filter.":"Noch keine Bilder gespeichert. Lade oben Bilder hoch.")+'</div>';
+ rows.forEach(async(asset,i)=>{
+  try{
+   const url=await signedJingleUrl(asset.object_path);
+   const img=host.querySelector('[data-media-thumb="'+i+'"]');if(img)img.src=url;
+   const preview=()=>openMediaPreview(url,asset.file_name);
+   host.querySelector('[data-media-preview="'+i+'"]')?.addEventListener("click",preview);
+   host.querySelector('[data-media-open="'+i+'"]')?.addEventListener("click",preview);
+   host.querySelector('[data-media-download="'+i+'"]')?.addEventListener("click",()=>downloadStudioImage(url,asset.file_name));
+   host.querySelector('[data-media-crop16="'+i+'"]')?.addEventListener("click",()=>cropStudioImage(asset,16/9,"16x9"));
+   host.querySelector('[data-media-crop1="'+i+'"]')?.addEventListener("click",()=>cropStudioImage(asset,1,"1x1"));
+  }catch(error){const img=host.querySelector('[data-media-thumb="'+i+'"]');if(img)img.alt="Vorschau nicht verfügbar";}
+ });
+ const count=$("mediaAssetCount");if(count)count.textContent=rows.length+" / "+studioMediaAssets.length+" BILDER";
+}
+$("mediaSearch")?.addEventListener("input",event=>{studioMediaSearch=event.target.value||"";renderStudioMediaAssets();});
+$("mediaCategoryFilter")?.addEventListener("change",event=>{studioMediaCategory=event.target.value||"all";renderStudioMediaAssets();});
+async function renderArticleImageThumbs(){
+ document.querySelectorAll("[data-article-thumb]").forEach(async img=>{
+  const article=articles[Number(img.dataset.articleThumb)];if(!article?.imagePath)return;
+  try{
+   const url=await signedJingleUrl(article.imagePath);
+   img.src=url;img.onclick=()=>openMediaPreview(url,article.imageName||article.title);
+  }catch(error){img.alt="Artikelbild nicht verfügbar";}
+ });
+}
+$("mediaFiles")?.addEventListener("change",async event=>{
+ const files=[...event.target.files||[]];if(!files.length)return;
+ const status=$("mediaUploadStatus"),button=$("mediaUploadButton");if(button)button.disabled=true;
+ let uploaded=0,failed=[];
+ try{
+  for(const file of files){
+   if(status)status.textContent="LADEN · "+file.name;
+   try{await uploadStudioImage(file,$("mediaUploadCategory")?.value||"other");uploaded++;}catch(error){failed.push(file.name+": "+error.message);}
+  }
+  if(status)status.textContent=uploaded+" BILD(ER) DAUERHAFT GESPEICHERT"+(failed.length?" · FEHLER: "+failed.join(" | "):"");
+  event.target.value="";
+ }finally{if(button)button.disabled=false;}
+});
+$("mediaUploadButton")?.addEventListener("click",()=>$("mediaFiles")?.click());
+$("mediaReload")?.addEventListener("click",()=>loadStudioMediaAssets());
+$("insertArticleInlineImage")?.addEventListener("click",()=>{
+ const id=$("articleInlineImageAsset")?.value;
+ const asset=studioMediaAssets.find(item=>String(item.id)===String(id));
+ if(!asset){$("articleSaveStatus").textContent="BITTE ZUERST EIN BILD FÜR DEN ARTIKELTEXT AUSWÄHLEN.";return;}
+ const textarea=$("articleBody"),marker="[[rr-image:"+asset.id+"]]";
+ if(!textarea)return;
+ const start=Number.isInteger(textarea.selectionStart)?textarea.selectionStart:textarea.value.length;
+ const end=Number.isInteger(textarea.selectionEnd)?textarea.selectionEnd:start;
+ textarea.setRangeText(marker,start,end,"end");textarea.dispatchEvent(new Event("input",{bubbles:true}));
+ $("articleSaveStatus").textContent="INLINE-BILDMARKE EINGEFÜGT · WIRD BEIM SPEICHERN MIT DEM ARTIKEL VERKNÜPFT";
+});
+$("articleGalleryAssets")?.addEventListener("change",()=>{
+ const ids=new Set(Array.from($("articleGalleryAssets").selectedOptions).map(option=>option.value));
+ articleGalleryItems=studioMediaAssets.filter(asset=>ids.has(String(asset.id)));
+ renderArticleGalleryPreview();renderArticleGalleryOptions();
+});
+$("articleGalleryFiles")?.addEventListener("change",event=>{
+ articleGalleryObjectUrls.forEach(url=>URL.revokeObjectURL(url));
+ articleGalleryNewFiles=[...event.target.files||[]];
+ articleGalleryObjectUrls=articleGalleryNewFiles.map(file=>URL.createObjectURL(file));
+ renderArticleGalleryPreview();
+});
+["articleTitle","articleExcerpt","articleBody","articleSeoTitle","articleSeoDescription","articleStatus","articlePublishAt"].forEach(id=>{
+ $(id)?.addEventListener("input",renderArticleLivePreview);
+ $(id)?.addEventListener("change",renderArticleLivePreview);
+});
+$("articleImageAsset")?.addEventListener("change",()=>{
+ const asset=studioMediaAssets.find(item=>item.id===$("articleImageAsset").value);
+ $("articleImageFile").value="";setArticleImagePreview(asset||null);
+});
+$("articleImageFile")?.addEventListener("change",event=>{
+ const file=event.target.files?.[0];if(!file)return;
+ if(articleImageObjectUrl)URL.revokeObjectURL(articleImageObjectUrl);
+ articleImageObjectUrl=URL.createObjectURL(file);
+ const img=$("articleImagePreview"),wrap=$("articleImagePreviewWrap");
+ if(img){img.src=articleImageObjectUrl;img.alt=file.name;img.onclick=()=>openMediaPreview(articleImageObjectUrl,file.name);}
+ if(wrap)wrap.hidden=false;
+ if($("articleImageAsset"))$("articleImageAsset").value="";renderArticleLivePreview();
+});
+$("clearArticleImage")?.addEventListener("click",()=>{
+ if($("articleImageAsset"))$("articleImageAsset").value="";
+ if($("articleImageFile"))$("articleImageFile").value="";
+ if(articleImageObjectUrl){URL.revokeObjectURL(articleImageObjectUrl);articleImageObjectUrl=null;}
+ setArticleImagePreview(null);
+});
+$("mediaPreviewClose")?.addEventListener("click",closeMediaPreview);
+$("mediaPreviewModal")?.addEventListener("click",event=>{if(event.target===$("mediaPreviewModal"))closeMediaPreview();});
+document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!$("mediaPreviewModal")?.hidden)closeMediaPreview();});
+
+$("articleForm").onsubmit=async e=>{
+ e.preventDefault();
+ const status=$("articleImageStatus"),save=e.target.querySelector('button[type="submit"],button:not([type])');
+ if($("articleStatus").value==="Geplant"&&!$("articlePublishAt").value){$("articleSaveStatus").textContent="GEPLANTE VERÖFFENTLICHUNG BENÖTIGT EIN DATUM.";return;}
+ if(save)save.disabled=true;
+ try{
+  let asset=studioMediaAssets.find(item=>item.id===$("articleImageAsset")?.value)||null;
+  const file=$("articleImageFile")?.files?.[0];
+  const category=String($("articleCategory").value||"News").toLowerCase();
+  if(file){if(status)status.textContent="ARTIKEL-COVER WIRD HOCHGELADEN …";asset=await uploadStudioImage(file,category);}
+  const gallery=articleGalleryItems.slice();
+  const inlineImageIds=[...$("articleBody").value.matchAll(/\[\[rr-image:([a-z0-9-]+)\]\]/gi)].map(match=>match[1]);
+  inlineImageIds.forEach(id=>{const inlineAsset=studioMediaAssets.find(item=>String(item.id)===String(id));if(inlineAsset&&!gallery.some(item=>String(item.id)===String(id)))gallery.push({id:inlineAsset.id,object_path:inlineAsset.object_path,file_name:inlineAsset.file_name});});
+  for(let i=0;i<articleGalleryNewFiles.length;i++){
+   if(status)status.textContent="GALERIEBILD "+(i+1)+"/"+articleGalleryNewFiles.length+" WIRD HOCHGELADEN …";
+   const saved=await uploadStudioImage(articleGalleryNewFiles[i],category);
+   if(!gallery.some(item=>item.id===saved.id))gallery.push({id:saved.id,object_path:saved.object_path,file_name:saved.file_name});
+  }
+  articles.push({
+   id:articleEditingId||crypto.randomUUID(),updatedAt:new Date().toISOString(),
+   title:$("articleTitle").value.trim(),category:$("articleCategory").value,author:$("articleAuthor").value,
+   excerpt:$("articleExcerpt").value,body:$("articleBody").value,
+   imageId:asset?.id||"",imagePath:asset?.object_path||"",imageName:asset?.file_name||"",
+   gallery,seoTitle:$("articleSeoTitle").value.trim(),seoDescription:$("articleSeoDescription").value.trim(),
+   status:$("articleStatus").value,publishAt:$("articlePublishAt").value||"",saved:Date.now()
+  });
+  write("rr_articles",articles);
+  articleEditingId=null;syncCloudArticles(true);
+  e.target.reset();
+  if(articleImageObjectUrl){URL.revokeObjectURL(articleImageObjectUrl);articleImageObjectUrl=null;}
+  articleGalleryObjectUrls.forEach(url=>URL.revokeObjectURL(url));
+  articleGalleryObjectUrls=[];articleGalleryNewFiles=[];articleGalleryItems=[];
+  $("articleImageAsset").value="";setArticleImagePreview(null);renderArticleGalleryOptions();renderArticleGalleryPreview();
+  if(status)status.textContent=asset?"ARTIKEL MIT COVER GESPEICHERT":"ARTIKEL GESPEICHERT";
+  $("articleSaveStatus").textContent="ENTWURF GESPEICHERT · "+articles[articles.length-1].status+" · LOKAL IM STUDIO";
+  render();renderArticleImageOptions();renderArticleLivePreview();
+ }catch(error){
+  if(status)status.textContent="ARTIKEL NICHT GESPEICHERT · "+error.message;
+  $("articleSaveStatus").textContent="FEHLER · "+error.message;
+ }finally{if(save)save.disabled=false;}
+};
+$("clearArticle").onclick=()=>{
+ $("articleForm").reset();articleEditingId=null;
+ if($("articleImageAsset"))$("articleImageAsset").value="";
+ if($("articleImageFile"))$("articleImageFile").value="";
+ if(articleImageObjectUrl){URL.revokeObjectURL(articleImageObjectUrl);articleImageObjectUrl=null;}
+ articleGalleryObjectUrls.forEach(url=>URL.revokeObjectURL(url));
+ articleGalleryObjectUrls=[];articleGalleryNewFiles=[];articleGalleryItems=[];
+ setArticleImagePreview(null);renderArticleGalleryOptions();renderArticleGalleryPreview();renderArticleLivePreview();
+ $("articleSaveStatus").textContent="FORMULAR ZURÜCKGESETZT";
+};
 $("publishType").onchange=render;
 $("settingsForm").onsubmit=e=>{e.preventDefault();localStorage.setItem("rr_app_id",$("settingsAppId").value.trim());localStorage.setItem("rr_function_name",$("functionName").value.trim()||"studioPublish");localStorage.setItem("rr_site",$("siteUrl").value);$("publishStatus").textContent="BASE44-FUNKTION GESPEICHERT · USERLOGIN WIRD VERWENDET";};
 $("functionName").value=localStorage.getItem("rr_function_name")||"studioPublish";$("siteUrl").value=localStorage.getItem("rr_site")||"https://recklessrecords.base44.app";
 $("publishButton").onclick=async()=>{const functionName=$("functionName").value.trim()||"studioPublish",type=$("publishType").value,idx=Number($("publishItem").value),item=(type==="article"?articles:shows)[idx];if(!base44){$("publishStatus").textContent="PUBLISHING-ANBINDUNG WIRD IN EINER FOLGEPHASE AUF SUPABASE UMGESTELLT";return;}if(!item){$("publishStatus").textContent="KEIN INHALT AUSGEWÄHLT";return;}if(!confirm("Inhalt über die angemeldete Base44-Sitzung veröffentlichen?"))return;try{$("publishStatus").textContent="SENDE AN BASE44 …";const response=await base44.functions.invoke(functionName,{action:"publish",type,content:item});const result=response.data;if(result?.success===false)throw new Error(result.message||"Base44 hat die Veröffentlichung abgelehnt.");$("publishStatus").textContent="BASE44 HAT DIE ANFRAGE ANGENOMMEN · "+(result?.message||"ERFOLGREICH");}catch(err){$("publishStatus").textContent="FEHLER: "+(err.response?.data?.error||err.message||"Base44-Aufruf fehlgeschlagen")+" · FUNKTION/RECHTE PRÜFEN";}};
-$("mediaFiles").onchange=e=>{for(const f of e.target.files){const url=URL.createObjectURL(f);const tile=document.createElement("div");tile.className="media-tile";const img=document.createElement("img");img.src=url;const name=document.createElement("div");name.textContent=f.name;tile.append(img,name);$("mediaList").append(tile);}};
+// Media Manager uploads are handled by the persistent image library above.
 window.studioInfo?.getVersion?.().then(version=>{const el=$("appVersion");if(el)el.textContent="v"+version;}).catch(()=>{const el=$("appVersion");if(el)el.textContent="v0.0.1546";});
 
 // ---- Radio operations suite: local-first playout, live desk, ads, team and analytics ----
 const rrRead=(key,fallback=[])=>{try{return JSON.parse(localStorage.getItem(key)||JSON.stringify(fallback));}catch{return fallback;}};
 const rrWrite=(key,value)=>localStorage.setItem(key,JSON.stringify(value));
 let rrTracks=rrRead("rr_music"),rrQueue=rrRead("rr_music_queue"),rrHistory=rrRead("rr_play_history"),rrCues=rrRead("rr_cues"),rrHotkeys=rrRead("rr_hotkeys"),rrAds=rrRead("rr_ad_campaigns");
+rrAds=rrAds.map(campaign=>campaign.id?campaign:{...campaign,id:crypto.randomUUID()});rrWrite("rr_ad_campaigns",rrAds);
 const rrAudio=$("studioAudio");
 const rrDeckB=$("studioAudioB");let rrActiveAudio=rrAudio,rrPreparedDeck=null,rrPreparedTrack=null,rrCrossfadeTimer=null;let rrTransitionSeconds=Math.max(0,Math.min(10,Number(rrRead("rr_transition_seconds",2))));let rrFadeTimer=null;let rrAudioUrls=new Map(),rrQueueIndex=0,rrCountdownTimer=null,rrCountdownEnd=0,rrLastTrackIds=[];
-let rrAutoDjEnabled=false,rrAutoDjScheduleGuard=rrRead("rr_auto_dj_schedule_guard",false)===true,rrAutoDjAutoBreaks=rrRead("rr_auto_dj_auto_breaks",true)!==false,rrAutoDjAvoidRepeats=Math.max(0,Math.min(20,Number(rrRead("rr_auto_dj_avoid_repeats",5))||0));
+let rrAutoDjEnabled=false,rrAutoDjEmergencyOverride=false,rrAutoDjScheduleGuard=rrRead("rr_auto_dj_schedule_guard",false)===true,rrAutoDjAutoBreaks=rrRead("rr_auto_dj_auto_breaks",true)!==false,rrAutoDjAvoidRepeats=Math.max(0,Math.min(20,Number(rrRead("rr_auto_dj_avoid_repeats",5))||0));
 let rrAutoDjManualPause=false,rrAutoDjPending=false,rrAutoDjLastBlockKey="",rrAutoDjRetryAt=0;
 const rrAutoDjFailedUntil=new Map();
+let rrSafetyLastProgressAt=Date.now(),rrSafetyLastCurrentTime=0,rrSafetyLastAlertAt=0,rrSafetyLastAudio=null;
 function rrAutoDjTrackKey(track,index){return String(track?.cloudId||track?.localBlobKey||index);}
 function rrAutoDjMarkFailed(track,index,message){const key=rrAutoDjTrackKey(track,index);rrAutoDjFailedUntil.set(key,Date.now()+60000);rrLogBroadcastEvent("TRACK_ERROR",{title:track?.title||"Unbekannter Titel",artist:track?.artist||"",message:String(message||"Audio nicht verfügbar"),cooldown_seconds:60});}
 
@@ -1037,9 +1643,91 @@ function rrCurrentShowBlock(){
   .sort((a,b)=>minutesOf(b)-minutesOf(a))[0]||null;
 }
 function rrAutoDjAllowed(){
+ if(rrAutoDjEmergencyOverride)return true;
  if(!rrAutoDjScheduleGuard)return true;
  return rrCurrentShowBlock()?.type==="Song";
 }
+async function loadEmergencyAudioAssets(){
+ const select=$("autoDjEmergencyJingle");if(!select||!supabaseSession?.access_token)return;
+ try{
+  const rows=await supabaseRequest("/rest/v1/media_assets?bucket=eq.studio-media&select=id,object_path,file_name,mime_type,size_bytes,alt_text,created_at&object_path=like.jingles%25&order=created_at.desc",{headers:{Authorization:"Bearer "+supabaseSession.access_token}});
+  privateJingles=rows;
+  const preferred=rows.filter(x=>/station/i.test(String(x.alt_text||""))||/final/i.test(String(x.alt_text||"")));
+  select.innerHTML='<option value="">Jingle auswählen …</option>'+preferred.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.file_name)+'</option>').join("");
+ }catch(error){const status=$("autoDjEmergencyStatus");if(status)status.textContent="JINGLE-BIBLIOTHEK NICHT VERFÜGBAR · "+error.message;}
+}
+function rrRenderSafetyDesk(){
+ const status=$("autoDjSafetyStatus"),detail=$("autoDjSafetyDetail"),blockLabel=$("autoDjSafetyBlock"),nextLabel=$("autoDjSafetyNext"),warnings=$("autoDjSafetyWarnings");
+ const block=rrCurrentShowBlock(),now=new Date(),minute=now.getHours()*60+now.getMinutes();
+ const upcoming=shows.filter(s=>s.date===todayISO()&&minutesOf(s)+Number(s.duration||10)>minute).sort((a,b)=>minutesOf(a)-minutesOf(b));
+ const next=upcoming[0]||null;
+ if(blockLabel)blockLabel.textContent=block?block.title:"Kein Block aktiv";
+ if(nextLabel)nextLabel.textContent=next?"Als Nächstes: "+next.time+" · "+next.title:"Keine weiteren Blöcke heute";
+ if(status)status.textContent=rrActiveAudio&&!rrActiveAudio.paused?"PLAYOUT LÄUFT":"KEINE AUDIOWIEDERGABE";
+ if(detail)detail.textContent=rrActiveAudio&&!rrActiveAudio.paused?((rrCurrentPlayout?.title||"Audio")+" · "+Math.round(rrActiveAudio.currentTime||0)+"s"):"Player bereit · Watchdog aktiv";
+ const missing=upcoming.filter(item=>(item.type==="Song"&&!item.trackId)||(["Jingle","Werbung"].includes(item.type)&&!item.mediaPath));
+ if(warnings)warnings.innerHTML=missing.length?'<div class="notice">FEHLENDE MEDIEN · '+missing.length+' PROGRAMMBLÖCKE</div>'+missing.slice(0,8).map(item=>'<div class="safety-warning-row"><b>'+esc(item.time)+' · '+esc(item.type)+'</b><span>'+esc(item.title)+' · '+(item.type==="Song"?"Kein Song verknüpft":"Keine private Audio-Datei zugeordnet")+'</span></div>').join(""):'<div class="statusline">SENDPLAN-ASSETS OK · Keine fehlenden Musik-/Jingle-/Werbe-Zuordnungen.</div>';
+}
+async function playEmergencyJingle(){
+ const status=$("autoDjEmergencyStatus"),asset=privateJingles.find(x=>x.id===$("autoDjEmergencyJingle")?.value);
+ if(!asset){if(status)status.textContent="BITTE ZUERST EINEN NOTFALL-JINGLE AUSWÄHLEN.";return;}
+ try{
+  rrAutoDjEnabled=false;rrAutoDjEmergencyOverride=false;rrAutoDjManualPause=true;rrAutoDjPending=false;
+  rrActiveAudio?.pause();
+  const url=await signedJingleUrl(asset.object_path);
+  rrActiveAudio.src=url;rrActiveAudio.currentTime=0;rrActiveAudio.volume=1;rrActiveAudio.load();await rrActiveAudio.play();
+  rrCurrentPlayout={title:asset.file_name,artist:"NOTFALL-JINGLE",startedAt:new Date().toISOString(),kind:"emergency-jingle"};
+  $("musicNowPlaying").textContent="ON AIR · NOTFALL-JINGLE · "+asset.file_name;
+  if(status)status.textContent="NOTFALL-JINGLE LÄUFT · "+asset.file_name;
+  rrLogBroadcastEvent("EMERGENCY_JINGLE_STARTED",{file:asset.file_name});
+  renderAutomationDesk();
+ }catch(error){if(status)status.textContent="NOTFALL-JINGLE FEHLER · "+error.message;}
+}
+function startEmergencyRotation(){
+ rrAutoDjEmergencyOverride=true;rrAutoDjEnabled=true;rrAutoDjManualPause=false;rrAutoDjPending=false;rrAutoDjRetryAt=0;rrAutoDjLastBlockKey="";
+ rrActiveAudio?.pause();rrCurrentPlayout=null;rrLogBroadcastEvent("EMERGENCY_ROTATION_STARTED");
+ if($("autoDjEmergencyStatus"))$("autoDjEmergencyStatus").textContent="NOTFALL-ROTATION AKTIV · PLAN-GUARD WIRD ÜBERSTEUERT.";
+ renderAutomationDesk();rrPlayNext();
+}
+function stopEmergencyRotation(){
+ rrAutoDjEmergencyOverride=false;rrAutoDjEnabled=false;rrAutoDjManualPause=true;rrActiveAudio?.pause();rrCurrentPlayout=null;rrLogBroadcastEvent("EMERGENCY_ROTATION_STOPPED");
+ if($("autoDjEmergencyStatus"))$("autoDjEmergencyStatus").textContent="NOTFALL-ROTATION GESTOPPT.";
+ renderAutomationDesk();
+}
+function rrSafetyWatchdogTick(){
+ const audio=rrActiveAudio;
+ if(!audio||audio.paused||audio.ended){rrRenderSafetyDesk();return;}
+ if(audio!==rrSafetyLastAudio){rrSafetyLastAudio=audio;rrSafetyLastProgressAt=Date.now();rrSafetyLastCurrentTime=audio.currentTime||0;}
+ const current=Number(audio.currentTime||0);
+ if(current>rrSafetyLastCurrentTime+.15){rrSafetyLastCurrentTime=current;rrSafetyLastProgressAt=Date.now();}
+ if(audio.readyState>=2&&Date.now()-rrSafetyLastProgressAt>14000&&Date.now()-rrSafetyLastAlertAt>30000){
+  rrSafetyLastAlertAt=Date.now();
+  const message="WIEDERGABE-STILLSTAND ERKANNT · "+(rrCurrentPlayout?.title||"Unbekannter Titel");
+  if($("autoDjEmergencyStatus"))$("autoDjEmergencyStatus").textContent=message;
+  rrAutomationStatus(message);rrLogBroadcastEvent("PLAYOUT_STALLED",{title:rrCurrentPlayout?.title||"",current_time:current});
+  if(rrAutoDjEnabled&&!rrAutoDjEmergencyOverride&&rrCurrentShowBlock()?.type==="Song"&&!rrAutoDjPending){
+   const track=rrTracks.findIndex(t=>t.title===rrCurrentPlayout?.title&&t.artist===rrCurrentPlayout?.artist);
+   if(track>=0)rrAutoDjMarkFailed(rrTracks[track],track,"Wiedergabe-Fortschritt stand still");
+   audio.pause();rrCurrentPlayout=null;rrSafetyLastProgressAt=Date.now();rrPlayNext();
+  }
+ }
+ rrRenderSafetyDesk();
+}
+[rrAudio,rrDeckB].filter(Boolean).forEach(audio=>{
+ audio.addEventListener("timeupdate",()=>{if(audio===rrActiveAudio){rrSafetyLastProgressAt=Date.now();rrSafetyLastCurrentTime=audio.currentTime||0;rrSafetyLastAudio=audio;}});
+ audio.addEventListener("error",()=>{
+  rrLogBroadcastEvent("PLAYOUT_MEDIA_ERROR",{code:audio.error?.code||0,message:audio.error?.message||"Audiofehler"});
+  if(audio===rrActiveAudio&&rrAutoDjEnabled&&!rrAutoDjEmergencyOverride&&!rrAutoDjPending&&rrCurrentShowBlock()?.type==="Song"){
+   audio.pause();rrCurrentPlayout=null;rrAutoDjRetryAt=Date.now();rrPlayNext();
+  }
+  if($("autoDjEmergencyStatus"))$("autoDjEmergencyStatus").textContent="AUDIO-FEHLER · "+(audio.error?.message||"Quelldatei prüfen");
+ });
+});
+setInterval(rrSafetyWatchdogTick,4000);
+$("autoDjEmergencyPlay")?.addEventListener("click",playEmergencyJingle);
+$("autoDjEmergencyRotation")?.addEventListener("click",startEmergencyRotation);
+$("autoDjEmergencyStop")?.addEventListener("click",stopEmergencyRotation);
+$("autoDjEmergencyJingle")?.addEventListener("change",()=>{if($("autoDjEmergencyStatus"))$("autoDjEmergencyStatus").textContent="NOTFALL-JINGLE AUSGEWÄHLT";});
 function rrAutomationStatus(message){
  const el=$("autoDjScheduleStatus");if(el)el.textContent=message;
 }
@@ -1080,6 +1768,16 @@ async function rrPlayScheduledMediaBlock(block){
   rrCurrentPlayout={title:block.mediaTitle||block.title,artist:block.type,startedAt:new Date().toISOString(),kind:"scheduled-media",blockKey:[block.date,block.time,block.type,block.mediaPath].join("|")};
   $("musicNowPlaying").textContent="ON AIR · "+(block.type==="Werbung"?"WERBUNG · ":"JINGLE · ")+(block.mediaTitle||block.title);
   rrLogBroadcastEvent(block.type==="Werbung"?"AD_STARTED":"JINGLE_STARTED",{title:block.mediaTitle||block.title,media_path:block.mediaPath});
+  if(block.type==="Werbung"&&block.campaignId){
+   const campaign=rrAds.find(item=>String(item.id)===String(block.campaignId));
+   if(campaign){
+    campaign.playHistory=Array.isArray(campaign.playHistory)?campaign.playHistory:[];
+    campaign.playHistory.push({at:new Date().toISOString(),date:block.date,time:block.time,title:block.title});
+    if(campaign.playHistory.length>500)campaign.playHistory=campaign.playHistory.slice(-500);
+    rrWrite("rr_ad_campaigns",rrAds);
+    if($("adplanner")?.classList.contains("active"))renderAds();
+   }
+  }
  }catch(error){
   if($("musicNowPlaying"))$("musicNowPlaying").textContent="AUTO-DJ · "+block.type+" NICHT ABGESPIELT · "+error.message;
   rrAutomationStatus(block.type+" konnte nicht geladen werden: "+error.message);
@@ -1149,13 +1847,13 @@ function rrPlayNext(){
  playTrack(pick.index,true);
 }
 $("autoDjStart")?.addEventListener("click",()=>{
- rrAutoDjEnabled=true;rrAutoDjManualPause=false;rrAutoDjRetryAt=0;rrLogBroadcastEvent("AUTO_DJ_STARTED");
+ rrAutoDjEmergencyOverride=false;rrAutoDjEnabled=true;rrAutoDjManualPause=false;rrAutoDjRetryAt=0;rrLogBroadcastEvent("AUTO_DJ_STARTED");
  renderAutomationDesk();
  if(!rrActiveAudio||rrActiveAudio.paused||rrActiveAudio.ended){if(rrAutoDjAllowed())rrPlayNext();else rrAutomationStatus("AUTO-DJ AKTIVIERT · Wartet auf einen aktiven Song-Block im Show Planner.");}
  else rrAutomationStatus("AUTO-DJ AKTIVIERT · Der laufende Titel spielt zu Ende; danach übernimmt die Rotation.");
 });
 $("autoDjStop")?.addEventListener("click",async()=>{
- rrAutoDjEnabled=false;rrAutoDjManualPause=false;rrAutoDjPending=false;rrAutoDjRetryAt=0;await rrFadeOutAndPause();rrLogBroadcastEvent("AUTO_DJ_STOPPED");
+ rrAutoDjEmergencyOverride=false;rrAutoDjEnabled=false;rrAutoDjManualPause=false;rrAutoDjPending=false;rrAutoDjRetryAt=0;await rrFadeOutAndPause();rrLogBroadcastEvent("AUTO_DJ_STOPPED");
  $("musicNowPlaying").textContent="AUTO-DJ GESTOPPT · lokale Wiedergabe pausiert.";
  renderAutomationDesk();
 });
@@ -1225,8 +1923,80 @@ function tickStudioClock(){const el=$("studioClock");if(el&&document.getElementB
 setInterval(tickStudioClock,1000);
 $("clockStart")?.addEventListener("click",()=>{rrCountdownEnd=Date.now()+Math.max(1,Math.min(240,Number($("clockMinutes").value)||5))*60000;clearInterval(rrCountdownTimer);rrCountdownTimer=setInterval(tickStudioClock,250);tickStudioClock();});
 $("clockStop")?.addEventListener("click",()=>{rrCountdownEnd=0;clearInterval(rrCountdownTimer);$("clockCountdown").textContent="GESTOPPT";});
-function renderAds(){$("adList").innerHTML=rrAds.length?rrAds.map((a,i)=>'<div class="item"><strong>'+esc(a.name)+' — '+esc(a.client)+'</strong><small>'+esc(a.start)+' bis '+esc(a.end)+' · '+esc(a.window)+' · '+a.frequency+' Spots/Tag · '+a.length+' Sek. · '+esc(a.status)+'</small><div class="item-actions"><button class="mini" data-ad-status="'+i+'">STATUS WECHSELN</button><button class="danger-mini" data-ad-delete="'+i+'">LÖSCHEN</button></div></div>').join(""):'<div class="empty">Keine Kampagnen angelegt.</div>';document.querySelectorAll("[data-ad-status]").forEach(b=>b.onclick=()=>{const a=rrAds[Number(b.dataset.adStatus)],states=["Entwurf","Freigegeben","Aktiv","Pausiert","Abgeschlossen"];a.status=states[(states.indexOf(a.status)+1)%states.length];rrWrite("rr_ad_campaigns",rrAds);renderAds();});document.querySelectorAll("[data-ad-delete]").forEach(b=>b.onclick=()=>{rrAds.splice(Number(b.dataset.adDelete),1);rrWrite("rr_ad_campaigns",rrAds);renderAds();});}
-$("adForm")?.addEventListener("submit",e=>{e.preventDefault();if($("adEnd").value<$("adStart").value){alert("Enddatum darf nicht vor dem Startdatum liegen.");return;}rrAds.unshift({name:$("adName").value,client:$("adClient").value,length:Number($("adLength").value),start:$("adStart").value,end:$("adEnd").value,window:$("adWindow").value,frequency:Number($("adFrequency").value),status:$("adStatus").value,createdAt:new Date().toISOString()});rrWrite("rr_ad_campaigns",rrAds);e.target.reset();renderAds();});
+async function loadCommercialAudioAssets(){
+ if(!supabaseSession?.access_token)return;
+ try{
+  const rows=await supabaseRequest("/rest/v1/media_assets?bucket=eq.studio-media&select=id,object_path,file_name,mime_type,size_bytes,alt_text,created_at&object_path=like.jingles%25&order=created_at.desc",{headers:{Authorization:"Bearer "+supabaseSession.access_token}});
+  privateJingles=rows;
+  renderCommercialAudioOptions();
+  renderAds();
+ }catch(error){const status=$("adFormStatus");if(status)status.textContent="WERBE-AUDIOS NICHT GELADEN · "+error.message;}
+}
+function renderCommercialAudioOptions(){
+ const select=$("adMediaAsset");if(!select)return;
+ const chosen=select.value;
+ const ads=privateJingles.filter(x=>/advertising|werbung/i.test(String(x.alt_text||""))||/werbung|advert/i.test(String(x.file_name||"")));
+ select.innerHTML='<option value="">Werbespot aus Jingle-Bibliothek wählen …</option>'+ads.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.file_name)+'</option>').join("");
+ if(ads.some(x=>x.id===chosen))select.value=chosen;
+}
+function adWindowBounds(windowLabel){
+ const bounds={"Alle Zeiten":[8*60,22*60],"06–10 Uhr":[6*60,10*60],"10–14 Uhr":[10*60,14*60],"14–18 Uhr":[14*60,18*60],"18–22 Uhr":[18*60,22*60],"22–06 Uhr":[22*60,24*60]};
+ return bounds[windowLabel]||bounds["Alle Zeiten"];
+}
+function renderAds(){
+ const host=$("adList");if(!host)return;
+ host.innerHTML=rrAds.length?rrAds.map((a,i)=>{
+  const scheduled=shows.filter(s=>s.campaignId===a.id).length;
+  const played=Array.isArray(a.playHistory)?a.playHistory.length:0;
+  return '<div class="item"><strong>'+esc(a.name)+' — '+esc(a.client)+'</strong><small>'+esc(a.start)+' bis '+esc(a.end)+' · '+esc(a.window)+' · '+a.frequency+' Spots/Tag · '+a.length+' Sek. · '+esc(a.status)+'</small><small>'+esc(a.mediaTitle||"Kein Spot-Audio verknüpft")+' · '+scheduled+' geplant · '+played+' lokal gestartet</small><div class="item-actions"><button class="mini" data-ad-schedule="'+i+'">SPOTS IN SENDPLAN EINPLANEN</button><button class="mini" data-ad-status="'+i+'">STATUS WECHSELN</button><button class="danger-mini" data-ad-delete="'+i+'">LÖSCHEN</button></div></div>';
+ }).join(""):'<div class="empty">Keine Kampagnen angelegt.</div>';
+ document.querySelectorAll("[data-ad-status]").forEach(b=>b.onclick=()=>{const a=rrAds[Number(b.dataset.adStatus)],states=["Entwurf","Freigegeben","Aktiv","Pausiert","Abgeschlossen"];a.status=states[(states.indexOf(a.status)+1)%states.length];rrWrite("rr_ad_campaigns",rrAds);renderAds();});
+ document.querySelectorAll("[data-ad-delete]").forEach(b=>b.onclick=()=>{rrAds.splice(Number(b.dataset.adDelete),1);rrWrite("rr_ad_campaigns",rrAds);renderAds();});
+ document.querySelectorAll("[data-ad-schedule]").forEach(b=>b.onclick=()=>scheduleAdCampaign(Number(b.dataset.adSchedule)));
+ renderCommercialAudioOptions();
+}
+function scheduleAdCampaign(index){
+ const campaign=rrAds[index],date=$("adScheduleDate")?.value||todayISO(),status=$("adScheduleStatus");
+ if(!campaign)return;
+ if(!["Freigegeben","Aktiv"].includes(campaign.status)){if(status)status.textContent="KAMPAGNE ZUERST FREIGEBEN ODER AKTIVIEREN.";return;}
+ if(date<campaign.start||date>campaign.end){if(status)status.textContent="DAS AUSGEWÄHLTE DATUM LIEGT AUSSERHALB DER KAMPAGNENLAUFZEIT.";return;}
+ const media=privateJingles.find(x=>x.id===campaign.mediaId)||null;
+ if(!campaign.mediaPath||!media){if(status)status.textContent="KEIN WERBESPOT VERKNÜPFT · Bitte zuerst eine Audio-Datei auswählen.";return;}
+ const [startMinute,endMinute]=adWindowBounds(campaign.window);
+ const frequency=Math.max(1,Math.min(24,Number(campaign.frequency)||1));
+ const duration=Math.max(1,Math.ceil(Number(campaign.length||30)/60));
+ const existing=shows.filter(x=>x.campaignId===campaign.id&&x.date===date).length;
+ const needed=Math.max(0,frequency-existing);
+ if(!needed){if(status)status.textContent="DIE TÄGLICHE SPOT-ANZAHL IST BEREITS EINGEPLANT.";return;}
+ const placed=[];
+ for(let n=0;n<needed;n++){
+  const target=startMinute+Math.round((endMinute-startMinute)*(n+1)/(frequency+1));
+  let found=null;
+  for(let offset=0;offset<(endMinute-startMinute);offset+=5){
+   const minute=target+offset;
+   if(minute+duration>endMinute||minute>=1440)continue;
+   const candidate={title:campaign.name+" · "+campaign.client,type:"Werbung",time:rrPlannerTimeLabel(minute),date,duration,host:"Werbekampagne · "+campaign.client,mediaPath:campaign.mediaPath,mediaTitle:campaign.mediaTitle,mediaKind:"advertising",campaignId:campaign.id,saved:Date.now()};
+   if(!findOverlap(candidate,-1)){found=candidate;break;}
+  }
+  if(!found)continue;
+  shows.push(found);placed.push(found);
+ }
+ if(placed.length){
+  shows.sort((a,b)=>String(a.date).localeCompare(String(b.date))||minutesOf(a)-minutesOf(b));
+  write("rr_shows",shows);syncCloudShows(true);
+  if(status)status.textContent=placed.length+" WERBESPOT(S) AM "+date+" EINGEPLANT · SHOW PLANNER WIRD GEÖFFNET.";
+  selectedDate=date;page("shows");
+ }else if(status)status.textContent="KEINE FREIEN ZEITFENSTER · Prüfe Überschneidungen oder reduziere die Spot-Anzahl.";
+}
+$("adScheduleDate")?.addEventListener("change",()=>{});
+$("adForm")?.addEventListener("submit",e=>{
+ e.preventDefault();
+ if($("adEnd").value<$("adStart").value){alert("Enddatum darf nicht vor dem Startdatum liegen.");return;}
+ const media=privateJingles.find(x=>x.id===$("adMediaAsset")?.value)||null;
+ rrAds.unshift({id:crypto.randomUUID(),name:$("adName").value.trim(),client:$("adClient").value.trim(),length:Number($("adLength").value),start:$("adStart").value,end:$("adEnd").value,window:$("adWindow").value,frequency:Number($("adFrequency").value),status:$("adStatus").value,mediaId:media?.id||"",mediaPath:media?.object_path||"",mediaTitle:media?.file_name||"",playHistory:[],createdAt:new Date().toISOString()});
+ rrWrite("rr_ad_campaigns",rrAds);e.target.reset();renderAds();
+ const status=$("adFormStatus");if(status)status.textContent=media?"KAMPAGNE MIT SPOT-AUDIO GESPEICHERT":"KAMPAGNE GESPEICHERT · SPOT-AUDIO KANN NACHVERKNÜPFT WERDEN";
+});
 async function loadTeamDesk(){
  const me=currentProfile||{},role=me.role||"viewer",canInvite=["owner","admin"].includes(role);
  $("teamMe").textContent=(me.email||"Konto")+" · Rolle: "+role;
