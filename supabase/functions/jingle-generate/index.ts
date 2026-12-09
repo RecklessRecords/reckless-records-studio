@@ -125,7 +125,7 @@ Deno.serve(async (req: Request) => {
         signal: AbortSignal.timeout(120_000),
       },
       fetch(
-        "https://api.elevenlabs.io/v1/music/compose?output_format=mp3_48000_192",
+        "https://api.elevenlabs.io/v1/music?output_format=mp3_48000_192",
         {
           method: "POST",
           headers: {
