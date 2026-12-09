@@ -192,8 +192,8 @@ function renderMfaPanel(mode,details={}){
 async function beginMandatoryMfa(session){
  supabaseSession=session;
  if(sessionAssurance(session)==="aal2"){await completeMandatoryMfa(session);return;}
- const data=await mfaRequest("/rest/v1/auth/factors?select=id,factor_type,status,friendly_name");
- const factors=Array.isArray(data)?data:(Array.isArray(data?.all)?data.all:(Array.isArray(data?.totp)?data.totp:[]));
+ const userData=await mfaRequest("/auth/v1/user");
+ const factors=Array.isArray(userData?.factors)?userData.factors:[];
  const verified=factors.find(f=>f.factor_type==="totp"&&f.status==="verified");
  if(verified){
   pendingMfaFactorId=verified.id;
