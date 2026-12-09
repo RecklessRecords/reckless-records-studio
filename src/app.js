@@ -157,20 +157,108 @@ async function loadProfile(user, token){
   currentProfile=rows?.[0]||{role:"viewer",email:user.email};
   return currentProfile;
 }
+
+let pendingMfaFactorId=null,pendingMfaChallengeId=null,pendingMfaMode="challenge";
+function sessionAssurance(session){
+ try{const part=String(session?.access_token||"").split(".")[1];if(!part)return "aal1";const payload=JSON.parse(atob(part.replace(/-/g,"+").replace(/_/g,"/")));return payload.aal||"aal1";}catch{return "aal1";}
+}
+async function mfaRequest(path,options={}){
+ if(!supabaseSession?.access_token)throw new Error("Die Authentifizierungssitzung fehlt.");
+ return supabaseRequest(path,{...options,headers:{Authorization:"Bearer "+supabaseSession.access_token,...(options.headers||{})}});
+}
+function renderMfaPanel(mode,details={}){
+ const gate=$("mfaGate");if(!gate)return;
+ gate.hidden=false;$("loginForm").hidden=true;const updatePanel=document.querySelector(".login-update-panel");if(updatePanel)updatePanel.hidden=true;
+ const isEnroll=mode==="enroll";
+ const qr=details.qr||"";
+ const secret=details.secret||"";
+ gate.innerHTML=`
+  <div class="mfa-panel">
+   <div class="mfa-kicker">RECKLESS RECORDS · ZWEI-FAKTOR-SCHUTZ</div>
+   <h2>${isEnroll?"Authenticator einrichten":"Anmeldung bestätigen"}</h2>
+   <p>${isEnroll?"Scanne den QR-Code mit Google Authenticator oder einer kompatiblen TOTP-App. Gib anschließend den angezeigten 6-stelligen Code ein.":"Öffne Google Authenticator und gib den aktuellen 6-stelligen Code für Reckless Records Studio ein."}</p>
+   ${isEnroll?`<div class="mfa-qr-wrap">${qr?`<img class="mfa-qr" src="${esc(qr)}" alt="Authenticator QR-Code">`:"<div class='mfa-qr-placeholder'>QR-CODE NICHT VERFÜGBAR</div>"}</div><div class="mfa-secret"><small>MANUELLER EINRICHTUNGSSCHLÜSSEL</small><code>${esc(secret||"In der Authenticator-App QR-Code scannen")}</code></div>`:""}
+   <form id="mfaForm" class="mfa-form">
+    <label>6-STELLIGER AUTHENTICATOR-CODE<input id="mfaCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" minlength="6" required placeholder="000000"></label>
+    <button class="glowbtn full" id="mfaVerifyButton" type="submit">${isEnroll?"AUTHENTICATOR AKTIVIEREN":"CODE BESTÄTIGEN"} ↗</button>
+   </form>
+   <div id="mfaStatus" class="login-status"> ${isEnroll?"MFA-EINRICHTUNG ERFORDERLICH":"ZWEITER FAKTOR ERFORDERLICH"} </div>
+   <button type="button" class="ghost full mfa-cancel" id="mfaCancel">ABBRECHEN UND ABMELDEN</button>
+  </div>`;
+ $("mfaForm").onsubmit=verifyMandatoryMfaCode;
+ $("mfaCancel").onclick=cancelMandatoryMfa;
+ setTimeout(()=>$("mfaCode")?.focus(),50);
+}
+async function beginMandatoryMfa(session){
+ supabaseSession=session;
+ if(sessionAssurance(session)==="aal2"){await completeMandatoryMfa(session);return;}
+ const data=await mfaRequest("/auth/v1/factors");
+ const factors=Array.isArray(data?.all)?data.all:(Array.isArray(data?.totp)?data.totp:[]);
+ const verified=factors.find(f=>f.factor_type==="totp"&&f.status==="verified");
+ if(verified){
+  pendingMfaFactorId=verified.id;
+  const challenge=await mfaRequest("/auth/v1/factors/"+encodeURIComponent(verified.id)+"/challenge",{method:"POST",body:JSON.stringify({})});
+  pendingMfaChallengeId=challenge.id||challenge.challenge_id;
+  pendingMfaMode="challenge";
+  renderMfaPanel("challenge");
+  return;
+ }
+ for(const factor of factors.filter(f=>f.factor_type==="totp"&&f.status!=="verified")){
+  await mfaRequest("/auth/v1/factors/"+encodeURIComponent(factor.id),{method:"DELETE"});
+ }
+ const enrolled=await mfaRequest("/auth/v1/factors",{method:"POST",body:JSON.stringify({factor_type:"totp",friendly_name:"Reckless Records Studio"})});
+ pendingMfaFactorId=enrolled.id;
+ pendingMfaChallengeId=null;
+ pendingMfaMode="enroll";
+ renderMfaPanel("enroll",{qr:enrolled.totp?.qr_code||"",secret:enrolled.totp?.secret||""});
+}
+async function verifyMandatoryMfaCode(event){
+ event.preventDefault();
+ const code=$("mfaCode")?.value.trim()||"",button=$("mfaVerifyButton"),status=$("mfaStatus");
+ if(!/^[0-9]{6}$/.test(code)){if(status)status.textContent="BITTE EINEN 6-STELLIGEN CODE EINGEBEN.";return;}
+ button.disabled=true;button.textContent="CODE WIRD GEPRÜFT …";
+ if(status)status.textContent="AUTHENTICATOR-CODE WIRD VERIFIZIERT …";
+ try{
+  const body={code};
+  if(pendingMfaChallengeId)body.challenge_id=pendingMfaChallengeId;
+  const verified=await mfaRequest("/auth/v1/factors/"+encodeURIComponent(pendingMfaFactorId)+"/verify",{method:"POST",body:JSON.stringify(body)});
+  const session={...supabaseSession,...verified,user:verified.user||supabaseSession.user};
+  if(!session.access_token)throw new Error("Supabase hat keine bestätigte Sitzung zurückgegeben.");
+  if(sessionAssurance(session)!=="aal2")throw new Error("Der zweite Faktor wurde nicht auf Sicherheitsstufe AAL2 bestätigt. Bitte Code erneut prüfen.");
+  await completeMandatoryMfa(session);
+ }catch(error){
+  if(status)status.textContent=error.message||"CODE UNGÜLTIG. BITTE ERNEUT VERSUCHEN.";
+  button.disabled=false;button.textContent=pendingMfaMode==="enroll"?"AUTHENTICATOR AKTIVIEREN ↗":"CODE BESTÄTIGEN ↗";
+ }
+}
+async function completeMandatoryMfa(session){
+ supabaseSession=session;localStorage.setItem("rr_supabase_session",JSON.stringify(session));
+ const profile=await loadProfile(session.user,session.access_token);
+ $("mfaGate").hidden=true;
+ revealWorkspace(session.user,profile);
+ $("loginPassword").value="";
+ pendingMfaFactorId=null;pendingMfaChallengeId=null;
+ loadCloudTracks();syncCloudShows();
+ setLoginStatus("MIT AUTHENTICATOR GESCHÜTZT · AAL2 · ROLLE: "+String(profile.role||"viewer").toUpperCase());
+}
+async function cancelMandatoryMfa(){
+ const token=supabaseSession?.access_token;
+ supabaseSession=null;currentProfile=null;pendingMfaFactorId=null;pendingMfaChallengeId=null;
+ localStorage.removeItem("rr_supabase_session");
+ $("mfaGate").hidden=true;$("loginForm").hidden=false;const updatePanel=document.querySelector(".login-update-panel");if(updatePanel)updatePanel.hidden=false;
+ try{if(token)await supabaseRequest("/auth/v1/logout",{method:"POST",headers:{Authorization:"Bearer "+token}});}catch(_){}
+ setLoginStatus("ANMELDUNG ABGEBROCHEN. AUTHENTICATOR IST ERFORDERLICH.");
+}
 $("loginForm").onsubmit=async e=>{
-  e.preventDefault();
-  const email=$("loginEmail").value.trim(),password=$("loginPassword").value;
-  const btn=$("loginButton");btn.disabled=true;btn.textContent="ANMELDUNG LÄUFT …";setLoginStatus("VERBINDE MIT RECKLESS RECORDS CLOUD …");
-  try{
-    const result=await supabaseRequest("/auth/v1/token?grant_type=password",{method:"POST",body:JSON.stringify({email,password})});
-    if(!result.access_token||!result.user)throw new Error("Supabase hat keine gültige Sitzung zurückgegeben.");
-    supabaseSession=result;
-    localStorage.setItem("rr_supabase_session",JSON.stringify(result));
-    const profile=await loadProfile(result.user,result.access_token);
-    revealWorkspace(result.user,profile);$("loginPassword").value="";loadCloudTracks();syncCloudShows();
-    setLoginStatus("MIT SUPABASE VERBUNDEN · ROLLE: "+String(profile.role||"viewer").toUpperCase());
-  }catch(err){setLoginStatus(err.message||"Anmeldung fehlgeschlagen.",true);}
-  finally{btn.disabled=false;btn.textContent="SICHER ANMELDEN ↗";}
+ e.preventDefault();
+ const email=$("loginEmail").value.trim(),password=$("loginPassword").value,btn=$("loginButton");
+ btn.disabled=true;btn.textContent="ANMELDUNG LÄUFT …";setLoginStatus("PASSWORT WIRD GEPRÜFT · AUTHENTICATOR WIRD ANGEFORDERT …");
+ try{
+  const result=await supabaseRequest("/auth/v1/token?grant_type=password",{method:"POST",body:JSON.stringify({email,password})});
+  if(!result.access_token||!result.user)throw new Error("Supabase hat keine gültige Sitzung zurückgegeben.");
+  await beginMandatoryMfa(result);
+ }catch(err){supabaseSession=null;$("mfaGate").hidden=true;setLoginStatus(err.message||"Anmeldung fehlgeschlagen.",true);}
+ finally{btn.disabled=false;btn.textContent="SICHER ANMELDEN ↗";}
 };
 let idleMonitorInterval=null,idleLastActivityAt=0,idleActivityHandler=null,idleLogoutStarted=false;
 const IDLE_WARNING_MS=30*60*1000,IDLE_LOGOUT_MS=60*60*1000;
@@ -215,14 +303,16 @@ $("logoutButton").onclick=performStudioLogout;
 $("idleContinue")?.addEventListener("click",recordStudioActivity);
 $("idleLogout")?.addEventListener("click",performStudioLogout);
 async function restoreSupabaseSession(){
-  const raw=localStorage.getItem("rr_supabase_session");if(!raw)return;
-  try{
-    supabaseSession=JSON.parse(raw);
-    if(!supabaseSession?.access_token)throw new Error("Sitzung fehlt");
-    const user=await supabaseRequest("/auth/v1/user",{headers:{Authorization:"Bearer "+supabaseSession.access_token}});
-    const profile=await loadProfile(user,supabaseSession.access_token);
-    revealWorkspace(user,profile);setLoginStatus("SUPABASE-SITZUNG WIEDERHERGESTELLT · "+String(profile.role||"viewer").toUpperCase());loadCloudTracks();syncCloudShows();
-  }catch(_){supabaseSession=null;localStorage.removeItem("rr_supabase_session");setLoginStatus("Sitzung abgelaufen. Bitte erneut anmelden.",true);}
+ const raw=localStorage.getItem("rr_supabase_session");if(!raw)return;
+ try{
+  const saved=JSON.parse(raw);if(!saved?.access_token)throw new Error("Sitzung fehlt");
+  const user=await supabaseRequest("/auth/v1/user",{headers:{Authorization:"Bearer "+saved.access_token}});
+  saved.user=user;
+  await beginMandatoryMfa(saved);
+ }catch(error){
+  supabaseSession=null;localStorage.removeItem("rr_supabase_session");
+  $("mfaGate").hidden=true;setLoginStatus("Sitzung abgelaufen oder Authenticator-Prüfung fehlgeschlagen. Bitte erneut anmelden.",true);
+ }
 }
 restoreSupabaseSession();
 

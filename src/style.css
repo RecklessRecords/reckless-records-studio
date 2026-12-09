@@ -522,3 +522,56 @@ body.media-preview-open{overflow:hidden}
 @media(max-width:1180px){.team-mail-workspace{grid-template-columns:155px minmax(260px,340px) minmax(300px,1fr)}}
 @media(max-width:920px){.team-mail-workspace{grid-template-columns:145px minmax(0,1fr)}.team-mail-reader{grid-column:1/-1;border-top:1px solid #30231e}.team-mail-list{max-height:420px}}
 @media(max-width:650px){.team-mail-heading{align-items:flex-start;flex-direction:column}.team-mail-account{max-width:100%}.team-mail-workspace{grid-template-columns:1fr}.team-mail-sidebar{flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid #30231e;padding:9px}.team-mail-sidebar-label,.team-mail-sidebar-note{display:none}.team-mail-folder{width:auto;flex:1;justify-content:center;padding:9px 7px;font-size:9px}.team-mail-listpane{border-right:0}.team-mail-reader{grid-column:auto}.team-mail-list-header{padding-top:13px}.team-mail-reader-content{padding:18px 15px}.team-mail-app-header{padding:0 10px}.team-mail-sync{display:none}}
+
+/* Expanded team mail workspace: use the available desktop canvas */
+.page#teammail{width:100%;max-width:none;min-height:calc(100vh - 115px)}
+.page#teammail .team-mail-heading h1{font-size:clamp(42px,4vw,64px)}
+.page#teammail .team-mail-heading .sub{font-size:14px}
+.page#teammail .team-mail-app{width:100%;min-height:calc(100vh - 245px);display:flex;flex-direction:column}
+.page#teammail .team-mail-app-header{height:78px;flex:none;padding:0 24px}
+.page#teammail .team-mail-workspace{flex:1;min-height:calc(100vh - 330px);grid-template-columns:clamp(190px,15vw,260px) minmax(330px, min(30vw,520px)) minmax(0,1fr)}
+.page#teammail .team-mail-sidebar{padding:24px 16px}
+.page#teammail .team-mail-sidebar-label,.page#teammail .team-mail-sync{font-size:10px}
+.page#teammail .team-mail-folder{font-size:14px;padding:14px 12px}
+.page#teammail .team-mail-folder>span{font-size:17px}
+.page#teammail .team-mail-list-header{padding:24px 20px 16px}
+.page#teammail .team-mail-list-header h2{font-size:30px}
+.page#teammail .team-mail-list-header small,.page#teammail .team-mail-count{font-size:10px}
+.page#teammail .team-mail-search{margin:0 18px 14px;padding:11px 13px}
+.page#teammail .team-mail-search input{font-size:13px}
+.page#teammail .team-mail-list{max-height:calc(100vh - 430px);min-height:420px}
+.page#teammail .team-mail-row{grid-template-columns:44px minmax(0,1fr);gap:13px;padding:17px 18px}
+.page#teammail .team-mail-avatar{width:40px;height:40px;font-size:12px}
+.page#teammail .team-mail-row-top strong{font-size:13px}
+.page#teammail .team-mail-row-top time,.page#teammail .team-mail-address{font-size:10px}
+.page#teammail .team-mail-row-subject{font-size:12px}
+.page#teammail .team-mail-row-preview{font-size:10px}
+.page#teammail .team-mail-reader-toolbar{height:58px;padding:0 26px;font-size:9px}
+.page#teammail .team-mail-reader-content{padding:clamp(24px,3vw,48px)}
+.page#teammail .team-mail-subject{font-size:clamp(28px,2.4vw,40px)}
+.page#teammail .team-mail-sender-info strong{font-size:13px}
+.page#teammail .team-mail-sender-info a,.page#teammail .team-mail-sender>time{font-size:10px}
+.page#teammail .team-mail-address-lines{padding:18px;gap:12px}
+.page#teammail .team-mail-address-lines b{font-size:9px}
+.page#teammail .team-mail-address-lines span{font-size:12px}
+.page#teammail .team-mail-body{font-size:14px;line-height:1.9}
+.page#teammail .team-mail-empty-state,.page#teammail .team-mail-empty-list{min-height:calc(100vh - 480px)}
+.page#teammail .team-mail-footnote{font-size:10px}
+@media(max-width:1150px){.page#teammail .team-mail-workspace{grid-template-columns:165px minmax(280px,38%) minmax(0,1fr)}}
+@media(max-width:850px){.page#teammail .team-mail-workspace{grid-template-columns:135px minmax(0,1fr)}.page#teammail .team-mail-reader{grid-column:1/-1}.page#teammail .team-mail-list{max-height:420px;min-height:220px}}
+/* Mandatory TOTP authenticator setup and challenge */
+.mfa-gate{margin-top:18px}
+.mfa-gate[hidden]{display:none!important}
+.mfa-panel{padding:22px;border:1px solid #765034;border-radius:8px;background:linear-gradient(145deg,#191216,#0b0b0e);box-shadow:0 0 28px #ff76251b}
+.mfa-kicker{color:#ff9950;font-size:8px;letter-spacing:1.5px}
+.mfa-panel h2{margin:8px 0;color:#f5e9e1;font:800 25px 'Barlow Condensed'}
+.mfa-panel>p{color:#b7aaa3;font-size:11px;line-height:1.65}
+.mfa-qr-wrap{display:grid;place-items:center;margin:15px auto;padding:12px;width:190px;height:190px;background:#fff;border-radius:6px}
+.mfa-qr{display:block;width:100%;height:100%;object-fit:contain}
+.mfa-qr-placeholder{color:#442719;font-size:10px;text-align:center}
+.mfa-secret{display:grid;gap:7px;margin:12px 0;padding:11px;border:1px solid #3c302c;border-radius:5px;background:#0b0a0d}
+.mfa-secret small{color:#c28a63;font-size:8px;letter-spacing:1px}
+.mfa-secret code{color:#fff;font-size:12px;letter-spacing:1.5px;overflow-wrap:anywhere;user-select:all}
+.mfa-form label{margin:13px 0;color:#d4c2b7;font-size:9px}
+.mfa-form input{font-size:20px;letter-spacing:8px;text-align:center;padding:13px}
+.mfa-cancel{margin-top:10px}
