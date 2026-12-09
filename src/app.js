@@ -25,14 +25,16 @@ const SUPABASE_URL = "https://ydlckcxfrvvbmaoqpnmn.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable__A5G-8CFem0l-rs-zuzZmw_y1P_U1U_";
 let supabaseSession = null;
 let currentProfile = null;
+const studioRoleLabels={owner:"Management",admin:"Admin",editor:"Editor",dj:"DJ",viewer:"Nur lesen"};
+const studioRoleLabel=role=>studioRoleLabels[String(role||"viewer").toLowerCase()]||String(role||"viewer");
 // Legacy publishing bridge is intentionally disabled during the Supabase migration.
 const base44 = null;
 function setLoginStatus(message, bad=false){const el=$("loginStatus");if(el){el.textContent=message;el.classList.toggle("error",bad);}}
 function revealWorkspace(user, profile){
   $("loginGate").classList.add("login-hidden");
   startIdleMonitor();
-  const role=profile?.role||"viewer";
-  $("signedInUser").textContent=((user.user_metadata?.full_name||user.user_metadata?.name||user.email||"SUPABASE USER")+" · "+role.toUpperCase()).toUpperCase();
+  const role=studioRoleLabel(profile?.role);
+  $("signedInUser").textContent=((user.user_metadata?.full_name||user.user_metadata?.name||user.email||"SUPABASE USER")+" · "+role).toUpperCase();
   document.querySelector(".shell").classList.remove("auth-locked");
   document.querySelector("footer").classList.remove("auth-locked");
 }
@@ -386,7 +388,7 @@ function renderFinance(){
 }
 async function loadFinance(){
  if(!supabaseSession?.access_token){$("financeRows").innerHTML='<tr><td colspan="8">Bitte anmelden.</td></tr>';return;}
- if(!["owner","admin"].includes(currentProfile?.role)){ $("financeRows").innerHTML='<tr><td colspan="8">ZUGRIFF VERWEIGERT · NUR OWNER / ADMIN</td></tr>';return;}
+ if(!["owner","admin"].includes(currentProfile?.role)){ $("financeRows").innerHTML='<tr><td colspan="8">ZUGRIFF VERWEIGERT · NUR MANAGEMENT / ADMIN</td></tr>';return;}
  $("financeRows").innerHTML='<tr><td colspan="8">PRIVATE FINANZDATEN WERDEN GELADEN …</td></tr>';
  try{financeEntries=await supabaseRequest("/rest/v1/finance_entries?select=*&order=entry_date.desc,created_at.desc",{headers:{Authorization:"Bearer "+supabaseSession.access_token}});renderFinance();renderFinanceTemplates();}
  catch(e){$("financeRows").innerHTML='<tr><td colspan="8">FINANCE-TABELLE FEHLT ODER ZUGRIFF VERWEIGERT · '+esc(e.message)+'</td></tr>';}
@@ -395,7 +397,7 @@ $("financeNewEntry")?.addEventListener("click",()=>financeFormOpen());
 $("financeCancel")?.addEventListener("click",()=>{$("financeFormPanel").hidden=true;editingFinanceId=null;});
 $("financeSearch")?.addEventListener("input",renderFinance);
 document.querySelectorAll("[data-finance-filter]").forEach(b=>b.onclick=()=>{financeFilter=b.dataset.financeFilter;document.querySelectorAll("[data-finance-filter]").forEach(x=>x.classList.toggle("active",x===b));renderFinance();});
-$("financeForm")?.addEventListener("submit",async e=>{e.preventDefault();if(!["owner","admin"].includes(currentProfile?.role)){financeStatus("NUR OWNER / ADMIN DÜRFEN FINANZEN ÄNDERN",true);return;}
+$("financeForm")?.addEventListener("submit",async e=>{e.preventDefault();if(!["owner","admin"].includes(currentProfile?.role)){financeStatus("NUR MANAGEMENT / ADMIN DÜRFEN FINANZEN ÄNDERN",true);return;}
  const body={entry_date:$("financeDate").value,entry_type:$("financeType").value,invoice_no:$("financeInvoice").value.trim()||null,description:$("financeDescription").value.trim(),category:$("financeCategory").value.trim(),partner:$("financePartner").value.trim()||null,amount:Number($("financeAmount").value),updated_at:new Date().toISOString()};
  try{if(editingFinanceId)await supabaseRequest("/rest/v1/finance_entries?id=eq."+encodeURIComponent(editingFinanceId),{method:"PATCH",headers:{Authorization:"Bearer "+supabaseSession.access_token,"Prefer":"return=minimal"},body:JSON.stringify(body)});else await supabaseRequest("/rest/v1/finance_entries",{method:"POST",headers:{Authorization:"Bearer "+supabaseSession.access_token,"Prefer":"return=minimal"},body:JSON.stringify(body)});$("financeForm").reset();$("financeFormPanel").hidden=true;editingFinanceId=null;await loadFinance();}catch(err){financeStatus(err.message,true);}
 });
@@ -2113,7 +2115,7 @@ async function loadTeamDesk(){
  try{
   const response=await fetch(SUPABASE_URL+"/rest/v1/profiles?select=id,email,display_name,role,created_at&order=created_at.asc",{headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:"Bearer "+token}});
   const data=await response.json();if(!response.ok)throw new Error(data.message||"Profilabfrage nicht erlaubt");
-  $("teamList").innerHTML=data.map(p=>'<div class="item"><strong>'+esc(p.display_name||p.email||"Unbekannter Nutzer")+'</strong><small>'+esc(p.email||"")+' · '+esc(p.role||"viewer")+' · '+esc(p.created_at?new Date(p.created_at).toLocaleDateString("de-DE"):"")+'</small></div>').join("")||'<div class="empty">Noch keine Teamprofile sichtbar.</div>';
+  $("teamList").innerHTML=data.map(p=>'<div class="item"><strong>'+esc(p.display_name||p.email||"Unbekannter Nutzer")+'</strong><small>'+esc(p.email||"")+' · '+esc(studioRoleLabel(p.role))+' · '+esc(p.created_at?new Date(p.created_at).toLocaleDateString("de-DE"):"")+'</small></div>').join("")||'<div class="empty">Noch keine Teamprofile sichtbar.</div>';
  }catch(err){$("teamList").textContent="TEAMDATEN NICHT VERFÜGBAR · "+err.message+" · Prüfe die profiles-RLS-Regeln."}
 }
 $("teamInviteForm")?.addEventListener("submit",async e=>{
