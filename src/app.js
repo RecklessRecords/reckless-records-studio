@@ -161,30 +161,60 @@ async function loadProfile(user, token){
 }
 
 let pendingMfaFactorId=null,pendingMfaChallengeId=null,pendingMfaMode="challenge";
+let pendingMfaQrObjectUrl=null;
+
 function sessionAssurance(session){
- try{const part=String(session?.access_token||"").split(".")[1];if(!part)return "aal1";const payload=JSON.parse(atob(part.replace(/-/g,"+").replace(/_/g,"/")));return payload.aal||"aal1";}catch{return "aal1";}
+ try{
+  const part=String(session?.access_token||"").split(".")[1];
+  if(!part)return "aal1";
+  const base64=part.replace(/-/g,"+").replace(/_/g,"/");
+  const padded=base64.padEnd(Math.ceil(base64.length/4)*4,"=");
+  const payload=JSON.parse(atob(padded));
+  return payload.aal||"aal1";
+ }catch{return "aal1";}
 }
 async function mfaRequest(path,options={}){
  if(!supabaseSession?.access_token)throw new Error("Die Authentifizierungssitzung fehlt.");
  return supabaseRequest(path,{...options,headers:{Authorization:"Bearer "+supabaseSession.access_token,...(options.headers||{})}});
 }
+function mfaQrImageSource(value){
+ const raw=String(value||"").trim();
+ if(!raw)return "";
+ if(/^data:image\//i.test(raw))return raw;
+ const svgMatch=raw.match(/^(?:<\?xml[^>]*>\s*)?<svg[\s>][\s\S]*<\/svg>$/i);
+ if(svgMatch){
+  if(pendingMfaQrObjectUrl)URL.revokeObjectURL(pendingMfaQrObjectUrl);
+  pendingMfaQrObjectUrl=URL.createObjectURL(new Blob([raw],{type:"image/svg+xml;charset=utf-8"}));
+  return pendingMfaQrObjectUrl;
+ }
+ if(/^%3Csvg/i.test(raw)){
+  try{
+   const svg=decodeURIComponent(raw);
+   if(pendingMfaQrObjectUrl)URL.revokeObjectURL(pendingMfaQrObjectUrl);
+   pendingMfaQrObjectUrl=URL.createObjectURL(new Blob([svg],{type:"image/svg+xml;charset=utf-8"}));
+   return pendingMfaQrObjectUrl;
+  }catch{}
+ }
+ return "";
+}
 function renderMfaPanel(mode,details={}){
  const gate=$("mfaGate");if(!gate)return;
- gate.hidden=false;$("loginForm").hidden=true;const updatePanel=document.querySelector(".login-update-panel");if(updatePanel)updatePanel.hidden=true;
+ gate.hidden=false;$("loginForm").hidden=true;
+ const updatePanel=document.querySelector(".login-update-panel");if(updatePanel)updatePanel.hidden=true;
  const isEnroll=mode==="enroll";
- const qr=details.qr||"";
+ const qrSource=isEnroll?mfaQrImageSource(details.qr):"";
  const secret=details.secret||"";
  gate.innerHTML=`
   <div class="mfa-panel">
    <div class="mfa-kicker">RECKLESS RECORDS · ZWEI-FAKTOR-SCHUTZ</div>
    <h2>${isEnroll?"Authenticator einrichten":"Anmeldung bestätigen"}</h2>
    <p>${isEnroll?"Scanne den QR-Code mit Google Authenticator oder einer kompatiblen TOTP-App. Gib anschließend den angezeigten 6-stelligen Code ein.":"Öffne Google Authenticator und gib den aktuellen 6-stelligen Code für Reckless Records Studio ein."}</p>
-   ${isEnroll?`<div class="mfa-qr-wrap">${qr?`<img class="mfa-qr" src="${esc(qr)}" alt="Authenticator QR-Code">`:"<div class='mfa-qr-placeholder'>QR-CODE NICHT VERFÜGBAR</div>"}</div><div class="mfa-secret"><small>MANUELLER EINRICHTUNGSSCHLÜSSEL</small><code>${esc(secret||"In der Authenticator-App QR-Code scannen")}</code></div>`:""}
+   ${isEnroll?`<div class="mfa-qr-wrap">${qrSource?`<img class="mfa-qr" src="${esc(qrSource)}" alt="Authenticator QR-Code">`:"<div class='mfa-qr-placeholder'>QR-CODE NICHT VERFÜGBAR · MANUELLEN SCHLÜSSEL VERWENDEN</div>"}</div><div class="mfa-secret"><small>MANUELLER EINRICHTUNGSSCHLÜSSEL</small><code>${esc(secret||"In der Authenticator-App QR-Code scannen")}</code></div>`:""}
    <form id="mfaForm" class="mfa-form">
     <label>6-STELLIGER AUTHENTICATOR-CODE<input id="mfaCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" minlength="6" required placeholder="000000"></label>
     <button class="glowbtn full" id="mfaVerifyButton" type="submit">${isEnroll?"AUTHENTICATOR AKTIVIEREN":"CODE BESTÄTIGEN"} ↗</button>
    </form>
-   <div id="mfaStatus" class="login-status"> ${isEnroll?"MFA-EINRICHTUNG ERFORDERLICH":"ZWEITER FAKTOR ERFORDERLICH"} </div>
+   <div id="mfaStatus" class="login-status">${isEnroll?"MFA-EINRICHTUNG ERFORDERLICH":"ZWEITER FAKTOR ERFORDERLICH"}</div>
    <button type="button" class="ghost full mfa-cancel" id="mfaCancel">ABBRECHEN UND ABMELDEN</button>
   </div>`;
  $("mfaForm").onsubmit=verifyMandatoryMfaCode;
@@ -199,8 +229,7 @@ async function beginMandatoryMfa(session){
  const verified=factors.find(f=>f.factor_type==="totp"&&f.status==="verified");
  if(verified){
   pendingMfaFactorId=verified.id;
-  const challenge=await mfaRequest("/auth/v1/factors/"+encodeURIComponent(verified.id)+"/challenge",{method:"POST",body:JSON.stringify({})});
-  pendingMfaChallengeId=challenge.id||challenge.challenge_id;
+  pendingMfaChallengeId=null;
   pendingMfaMode="challenge";
   renderMfaPanel("challenge");
   return;
@@ -208,29 +237,49 @@ async function beginMandatoryMfa(session){
  for(const factor of factors.filter(f=>f.factor_type==="totp"&&f.status!=="verified")){
   await mfaRequest("/auth/v1/factors/"+encodeURIComponent(factor.id),{method:"DELETE"});
  }
- const enrolled=await mfaRequest("/auth/v1/factors",{method:"POST",body:JSON.stringify({factor_type:"totp",friendly_name:"Reckless Records Studio"})});
+ const enrolled=await mfaRequest("/auth/v1/factors",{
+  method:"POST",
+  body:JSON.stringify({factor_type:"totp",friendly_name:"Reckless Records Studio"})
+ });
+ if(!enrolled?.id||!enrolled?.totp?.secret)throw new Error("Supabase hat keinen gültigen Authenticator-Faktor zurückgegeben.");
  pendingMfaFactorId=enrolled.id;
  pendingMfaChallengeId=null;
  pendingMfaMode="enroll";
- renderMfaPanel("enroll",{qr:enrolled.totp?.qr_code||"",secret:enrolled.totp?.secret||""});
+ renderMfaPanel("enroll",{qr:enrolled.totp.qr_code||"",secret:enrolled.totp.secret||""});
 }
 async function verifyMandatoryMfaCode(event){
  event.preventDefault();
  const code=$("mfaCode")?.value.trim()||"",button=$("mfaVerifyButton"),status=$("mfaStatus");
  if(!/^[0-9]{6}$/.test(code)){if(status)status.textContent="BITTE EINEN 6-STELLIGEN CODE EINGEBEN.";return;}
+ if(!pendingMfaFactorId){if(status)status.textContent="AUTHENTICATOR-FAKTOR FEHLT · BITTE ABMELDEN UND NEU ANMELDEN.";return;}
  button.disabled=true;button.textContent="CODE WIRD GEPRÜFT …";
- if(status)status.textContent="AUTHENTICATOR-CODE WIRD VERIFIZIERT …";
+ if(status)status.textContent="NEUE MFA-CHALLENGE WIRD ERZEUGT …";
+ pendingMfaChallengeId=null;
  try{
-  const body={code};
-  if(pendingMfaChallengeId)body.challenge_id=pendingMfaChallengeId;
-  const verified=await mfaRequest("/auth/v1/factors/"+encodeURIComponent(pendingMfaFactorId)+"/verify",{method:"POST",body:JSON.stringify(body)});
+  // Supabase requires a fresh challenge between enrollment/listing and verify.
+  // Create it immediately before verification so an old or missing challenge ID
+  // can never be reused after a failed attempt.
+  const challenge=await mfaRequest(
+   "/auth/v1/factors/"+encodeURIComponent(pendingMfaFactorId)+"/challenge",
+   {method:"POST",body:JSON.stringify({})}
+  );
+  const challengeId=challenge?.id||challenge?.challenge_id;
+  if(!challengeId)throw new Error("Supabase hat keine Challenge-ID zurückgegeben. Bitte erneut versuchen.");
+  pendingMfaChallengeId=challengeId;
+  if(status)status.textContent="AUTHENTICATOR-CODE WIRD VERIFIZIERT …";
+  const verified=await mfaRequest(
+   "/auth/v1/factors/"+encodeURIComponent(pendingMfaFactorId)+"/verify",
+   {method:"POST",body:JSON.stringify({challenge_id:challengeId,code})}
+  );
   const session={...supabaseSession,...verified,user:verified.user||supabaseSession.user};
   if(!session.access_token)throw new Error("Supabase hat keine bestätigte Sitzung zurückgegeben.");
   if(sessionAssurance(session)!=="aal2")throw new Error("Der zweite Faktor wurde nicht auf Sicherheitsstufe AAL2 bestätigt. Bitte Code erneut prüfen.");
   await completeMandatoryMfa(session);
  }catch(error){
+  pendingMfaChallengeId=null;
   if(status)status.textContent=error.message||"CODE UNGÜLTIG. BITTE ERNEUT VERSUCHEN.";
-  button.disabled=false;button.textContent=pendingMfaMode==="enroll"?"AUTHENTICATOR AKTIVIEREN ↗":"CODE BESTÄTIGEN ↗";
+  button.disabled=false;
+  button.textContent=pendingMfaMode==="enroll"?"AUTHENTICATOR AKTIVIEREN ↗":"CODE BESTÄTIGEN ↗";
  }
 }
 async function completeMandatoryMfa(session){
@@ -245,11 +294,19 @@ async function completeMandatoryMfa(session){
 }
 async function cancelMandatoryMfa(){
  const token=supabaseSession?.access_token;
- supabaseSession=null;currentProfile=null;pendingMfaFactorId=null;pendingMfaChallengeId=null;
+ const factorId=pendingMfaFactorId;
+ const shouldDeleteUnverified=pendingMfaMode==="enroll"&&!!factorId;
+ // The setup secret was shown only for this unverified factor. Revoke it on cancel.
+ if(shouldDeleteUnverified){
+  try{await mfaRequest("/auth/v1/factors/"+encodeURIComponent(factorId),{method:"DELETE"});}
+  catch(error){console.warn("Unverified MFA factor could not be revoked during cancel:",error.message);}
+ }
+ supabaseSession=null;currentProfile=null;pendingMfaFactorId=null;pendingMfaChallengeId=null;pendingMfaMode="challenge";
+ if(pendingMfaQrObjectUrl){URL.revokeObjectURL(pendingMfaQrObjectUrl);pendingMfaQrObjectUrl=null;}
  localStorage.removeItem("rr_supabase_session");
  $("mfaGate").hidden=true;$("loginForm").hidden=false;const updatePanel=document.querySelector(".login-update-panel");if(updatePanel)updatePanel.hidden=false;
  try{if(token)await supabaseRequest("/auth/v1/logout",{method:"POST",headers:{Authorization:"Bearer "+token}});}catch(_){}
- setLoginStatus("ANMELDUNG ABGEBROCHEN. AUTHENTICATOR IST ERFORDERLICH.");
+ setLoginStatus(shouldDeleteUnverified?"NICHT VERIFIZIERTER AUTHENTICATOR ENTFERNT · BITTE NEU ANMELDEN.":"ANMELDUNG ABGEBROCHEN. AUTHENTICATOR IST ERFORDERLICH.");
 }
 $("loginForm").onsubmit=async e=>{
  e.preventDefault();
