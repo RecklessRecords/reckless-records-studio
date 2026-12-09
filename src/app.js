@@ -1035,6 +1035,29 @@ async function loadStudioMediaAssets(options={}){
   if(host)host.innerHTML='<div class="notice">BILDERBIBLIOTHEK NICHT VERFÜGBAR · '+esc(error.message)+'</div>';
  }
 }
+async function cropStudioImage(asset,aspectRatio,label){
+ const status=$("mediaUploadStatus");
+ try{
+  if(status)status.textContent="COVER-ZUSCHNITT WIRD ERSTELLT · "+asset.file_name;
+  const url=await signedJingleUrl(asset.object_path),response=await fetch(url);
+  if(!response.ok)throw new Error("Originalbild konnte nicht geladen werden.");
+  const bitmap=await createImageBitmap(await response.blob());
+  const sourceRatio=bitmap.width/bitmap.height;
+  let sx=0,sy=0,sw=bitmap.width,sh=bitmap.height;
+  if(sourceRatio>aspectRatio){sw=Math.round(bitmap.height*aspectRatio);sx=Math.floor((bitmap.width-sw)/2);}
+  else{sh=Math.round(bitmap.width/aspectRatio);sy=Math.floor((bitmap.height-sh)/2);}
+  const canvas=document.createElement("canvas");
+  canvas.width=sw;canvas.height=sh;
+  const context=canvas.getContext("2d");if(!context)throw new Error("Canvas konnte nicht initialisiert werden.");
+  context.drawImage(bitmap,sx,sy,sw,sh,0,0,sw,sh);bitmap.close();
+  const blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error("Bildzuschnitt konnte nicht codiert werden.")),"image/jpeg",.92));
+  const safe=asset.file_name.replace(/\.[^.]+$/,"").slice(0,90)||"bild";
+  const file=new File([blob],safe+"-"+label+".jpg",{type:"image/jpeg"});
+  const category=String(asset.alt_text||"").split("·").pop().trim().toLowerCase()||"other";
+  await uploadStudioImage(file,category);
+  if(status)status.textContent="ZUSCHNITT GESPEICHERT · "+file.name;
+ }catch(error){if(status)status.textContent="ZUSCHNITT FEHLGESCHLAGEN · "+error.message;}
+}
 function renderArticleImageOptions(){
  const select=$("articleImageAsset");if(select){
   const selected=select.value;
@@ -1113,7 +1136,7 @@ function renderStudioMediaAssets(){
   const matchesSearch=!q||(String(asset.file_name||"").toLowerCase().includes(q)||String(asset.alt_text||"").toLowerCase().includes(q));
   return matchesCategory&&matchesSearch;
  });
- host.innerHTML=rows.length?rows.map((asset,i)=>'<article class="media-tile"><button type="button" class="media-thumb-button" data-media-preview="'+i+'" title="Bild groß öffnen"><img data-media-thumb="'+i+'" alt="'+esc(asset.file_name)+'" loading="lazy"></button><b>'+esc(asset.file_name)+'</b><small>'+esc(String(asset.alt_text||"Bild").split("·").pop().trim())+' · '+((Number(asset.size_bytes||0)/1024/1024).toFixed(2))+' MB</small><div class="media-tile-actions"><button type="button" class="mini" data-media-open="'+i+'">GROSS ANSEHEN</button><button type="button" class="mini" data-media-download="'+i+'">DOWNLOAD</button></div></article>').join(""):'<div class="empty">'+(studioMediaAssets.length?"Keine Bilder passen zu Suche oder Filter.":"Noch keine Bilder gespeichert. Lade oben Bilder hoch.")+'</div>';
+ host.innerHTML=rows.length?rows.map((asset,i)=>'<article class="media-tile"><button type="button" class="media-thumb-button" data-media-preview="'+i+'" title="Bild groß öffnen"><img data-media-thumb="'+i+'" alt="'+esc(asset.file_name)+'" loading="lazy"></button><b>'+esc(asset.file_name)+'</b><small>'+esc(String(asset.alt_text||"Bild").split("·").pop().trim())+' · '+((Number(asset.size_bytes||0)/1024/1024).toFixed(2))+' MB</small><div class="media-tile-actions"><button type="button" class="mini" data-media-open="'+i+'">GROSS ANSEHEN</button><button type="button" class="mini" data-media-download="'+i+'">DOWNLOAD</button><button type="button" class="mini" data-media-crop16="'+i+'">COVER 16:9</button><button type="button" class="mini" data-media-crop1="'+i+'">SQUARE 1:1</button></div></article>').join(""):'<div class="empty">'+(studioMediaAssets.length?"Keine Bilder passen zu Suche oder Filter.":"Noch keine Bilder gespeichert. Lade oben Bilder hoch.")+'</div>';
  rows.forEach(async(asset,i)=>{
   try{
    const url=await signedJingleUrl(asset.object_path);
@@ -1122,6 +1145,8 @@ function renderStudioMediaAssets(){
    host.querySelector('[data-media-preview="'+i+'"]')?.addEventListener("click",preview);
    host.querySelector('[data-media-open="'+i+'"]')?.addEventListener("click",preview);
    host.querySelector('[data-media-download="'+i+'"]')?.addEventListener("click",()=>downloadStudioImage(url,asset.file_name));
+   host.querySelector('[data-media-crop16="'+i+'"]')?.addEventListener("click",()=>cropStudioImage(asset,16/9,"16x9"));
+   host.querySelector('[data-media-crop1="'+i+'"]')?.addEventListener("click",()=>cropStudioImage(asset,1,"1x1"));
   }catch(error){const img=host.querySelector('[data-media-thumb="'+i+'"]');if(img)img.alt="Vorschau nicht verfügbar";}
  });
  const count=$("mediaAssetCount");if(count)count.textContent=rows.length+" / "+studioMediaAssets.length+" BILDER";
