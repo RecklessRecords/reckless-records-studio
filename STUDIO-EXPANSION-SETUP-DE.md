@@ -1,5 +1,33 @@
 # Reckless Records Studio – Erweiterte Cloud- und Audiofunktionen
 
+# Studio-Upgrade 0.0.1549
+
+## Neue Funktionen
+- **AI Jingle Maker:** Die Edge Function erzeugt Sprache und ein instrumentales Musikbett. Der Desktop-Renderer mischt und komprimiert beide Quellen zu einem privaten WAV-Master und legt ihn direkt in der Jingle-Bibliothek ab. Für das Musikmodell ist ein Eleven Music API-Zugang erforderlich.
+- **Media Manager:** Bilddateien werden im bereits vorhandenen privaten `studio-media`-Bucket abgelegt, in `media_assets` katalogisiert, groß angezeigt und heruntergeladen.
+- **Artikel-Editor:** Artikel können mit einem gespeicherten Titelbild verknüpft werden; die Vorschau erscheint auch in der Artikelliste.
+- **On-Air Safety:** Der lokale Player überwacht den Fortschritt, meldet Wiedergabe-Stillstand und Medienfehler und bietet Notfall-Jingle sowie eine manuelle Ersatzrotation. Das ist kein Messgerät für Stille im laut.fm-Livestream.
+- **Werbung / Promo:** Werbekampagnen können einen privaten Spot erhalten und ihre Frequenz als Werbeblöcke in freie Zeiten im Show Planner verteilen. Promo Studio speichert Kanaltexte, Bildmaterial und Status; es veröffentlicht nicht automatisch auf Social Media.
+- **Radio Producer:** Aus einem Briefing und dem tatsächlichen Musik-/Jingle-/Werbeinventar wird ein kompletter, anschließend editierbarer Tagesplan erstellt. Die aktuelle Planungslogik ist regelbasiert und benötigt keinen neuen LLM-Schlüssel.
+
+## Supabase / SQL
+Für diese Version wurde keine neue Datenbanktabelle und keine neue SQL-Migration hinzugefügt. Die bestehenden Tabellen `media_assets`, `audio_generation_jobs`, `shows` und die private `studio-media`-Storage-Policy werden weiterverwendet. Die bereits vorhandenen Migrationen `studio-cloud-expansion.sql` und `jingle-generation-expansion.sql` bleiben Voraussetzung für die Jingle-Aufträge.
+
+## Edge Function aktualisieren
+Nach dem Release die geänderte Edge Function deployen:
+```bash
+supabase functions deploy jingle-generate
+```
+Das bestehende Server-Secret `ELEVENLABS_API_KEY` bleibt ausschließlich in Supabase. Der Schlüssel muss den Zugriff auf ElevenLabs Text-to-Speech und die Music API mit `music_v2_5` besitzen. Die Musik-API gibt einen Fehler zurück, falls der Tarif oder die API-Berechtigung den Musikaufruf nicht zulässt.
+
+## Funktionsgrenzen
+- Die Medien- und Artikelbibliothek ist privat und authentifizierten Studio-Mitgliedern zugänglich.
+- Wiedergabe-Watchdog und Notfallsteuerung betreffen die lokale Desktop-Wiedergabe. Die App sendet weiterhin nicht direkt in den laut.fm-Encoder und läuft nicht als Dienst, wenn sie geschlossen ist.
+- Die Promo-Funktion speichert und formatiert Inhalte. Sie postet nicht selbstständig auf Instagram, Facebook, TikTok oder Discord.
+- Der Radio Producer verwendet derzeit eine transparente, bibliotheksbasierte Planungslogik und keine freie Textgenerierung durch ein LLM.
+
+---
+
 ## Datenbankmigrationen
 
 Im Supabase Dashboard den SQL Editor öffnen und die Migrationen in dieser Reihenfolge vollständig ausführen:
