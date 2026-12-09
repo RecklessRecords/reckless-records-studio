@@ -6,7 +6,7 @@ create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   email text,
   display_name text,
-  role text not null default 'viewer' check (role in ('owner','admin','editor','dj','viewer')),
+  role text not null default 'besucher' check (role in ('management','admin','technik','redaktion','dj','besucher')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -16,7 +16,7 @@ returns trigger language plpgsql security definer set search_path = ''
 as $$
 begin
   insert into public.profiles (id, email, display_name, role)
-  values (new.id, new.email, coalesce(new.raw_user_meta_data ->> 'full_name', new.raw_user_meta_data ->> 'name', split_part(new.email, '@', 1)), 'viewer')
+  values (new.id, new.email, coalesce(new.raw_user_meta_data ->> 'full_name', new.raw_user_meta_data ->> 'name', split_part(new.email, '@', 1)), 'besucher')
   on conflict (id) do update set email = excluded.email;
   return new;
 end;
@@ -34,17 +34,17 @@ $$;
 create or replace function public.is_staff()
 returns boolean language sql stable security definer set search_path = ''
 as $$
-  select coalesce(public.current_user_role() in ('owner','admin','editor','dj'), false)
+  select coalesce(public.current_user_role() in ('management','admin','technik','redaktion','dj'), false)
 $$;
 create or replace function public.can_manage_content()
 returns boolean language sql stable security definer set search_path = ''
 as $$
-  select coalesce(public.current_user_role() in ('owner','admin','editor'), false)
+  select coalesce(public.current_user_role() in ('management','admin','technik','redaktion'), false)
 $$;
 create or replace function public.is_admin()
 returns boolean language sql stable security definer set search_path = ''
 as $$
-  select coalesce(public.current_user_role() in ('owner','admin'), false)
+  select coalesce(public.current_user_role() in ('management','admin'), false)
 $$;
 
 create table if not exists public.shows (
@@ -129,7 +129,7 @@ create policy "profiles read authenticated" on public.profiles for select to aut
 drop policy if exists "admins manage profiles" on public.profiles;
 create policy "admins manage profiles" on public.profiles for all to authenticated using (public.is_admin()) with check (public.is_admin());
 
--- All signed-in team members can read the studio workspace. Editors/admins can manage content.
+-- All signed-in team members can read the studio workspace. Management, admins, Technik and Redaktion can manage content.
 do $$
 declare t text;
 begin
@@ -169,5 +169,5 @@ drop policy if exists "admins delete studio media" on storage.objects;
 create policy "admins delete studio media" on storage.objects for delete to authenticated
 using (bucket_id = 'studio-media' and public.is_admin());
 
--- After the first user has registered, promote that account to owner:
--- update public.profiles set role = 'owner' where email = 'YOUR-EMAIL@example.com';
+-- After the first user has registered, promote that account to Management:
+-- update public.profiles set role = 'management' where email = 'YOUR-EMAIL@example.com';
