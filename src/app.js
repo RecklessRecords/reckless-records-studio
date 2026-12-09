@@ -7,7 +7,7 @@ let selectedDate = todayISO();
 shows = shows.map(s => ({...s, date:s.date || selectedDate, duration:Number(s.duration||10)}));
 write("rr_shows",shows);
 let templates = read("rr_templates");
-function page(p){document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===p));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===p));render();if(p==="music"){renderMusic();loadCloudTracks();}if(p==="livedesk")renderLiveDesk();if(p==="adplanner")renderAds();if(p==="teamdesk")loadTeamDesk();if(p==="radiostats")loadRadioAnalytics();if(p==="station")refreshStation();if(p==="lautadmin")initLautAdmin();if(p==="production")renderProduction();if(p==="promo")renderPromos();if(p==="admin")loadAdminModule(activeAdminModule);if(p==="finance")loadFinance();if(p==="jingles"){renderBriefings();loadPrivateJingles();}if(p==="automation")renderAutomationDesk();}
+function page(p){document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===p));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===p));render();if(p==="music"){renderMusic();loadCloudTracks();}if(p==="livedesk")renderLiveDesk();if(p==="adplanner")renderAds();if(p!=="teammail")stopTeamMailPolling();if(p==="teamdesk")loadTeamDesk();if(p==="teammail")loadTeamMail();if(p==="radiostats")loadRadioAnalytics();if(p==="station")refreshStation();if(p==="lautadmin")initLautAdmin();if(p==="production")renderProduction();if(p==="promo")renderPromos();if(p==="admin")loadAdminModule(activeAdminModule);if(p==="finance")loadFinance();if(p==="jingles"){renderBriefings();loadPrivateJingles();}if(p==="automation")renderAutomationDesk();}
 document.querySelectorAll(".nav").forEach(b=>b.onclick=()=>page(b.dataset.page));
 document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>page(b.dataset.go));
 function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
@@ -21,6 +21,7 @@ const base44 = null;
 function setLoginStatus(message, bad=false){const el=$("loginStatus");if(el){el.textContent=message;el.classList.toggle("error",bad);}}
 function revealWorkspace(user, profile){
   $("loginGate").classList.add("login-hidden");
+  startIdleMonitor();
   const role=profile?.role||"viewer";
   $("signedInUser").textContent=((user.user_metadata?.full_name||user.user_metadata?.name||user.email||"SUPABASE USER")+" · "+role.toUpperCase()).toUpperCase();
   document.querySelector(".shell").classList.remove("auth-locked");
@@ -88,10 +89,48 @@ $("loginForm").onsubmit=async e=>{
   }catch(err){setLoginStatus(err.message||"Anmeldung fehlgeschlagen.",true);}
   finally{btn.disabled=false;btn.textContent="SICHER ANMELDEN ↗";}
 };
-$("logoutButton").onclick=async()=>{
-  try{if(supabaseSession?.access_token)await supabaseRequest("/auth/v1/logout",{method:"POST",headers:{Authorization:"Bearer "+supabaseSession.access_token}});}catch(_){}
-  supabaseSession=null;currentProfile=null;localStorage.removeItem("rr_supabase_session");location.reload();
-};
+let idleMonitorInterval=null,idleLastActivityAt=0,idleActivityHandler=null,idleLogoutStarted=false;
+const IDLE_WARNING_MS=30*60*1000,IDLE_LOGOUT_MS=60*60*1000;
+function recordStudioActivity(){
+ if(!supabaseSession?.access_token||idleLogoutStarted)return;
+ idleLastActivityAt=Date.now();
+ const prompt=$("idlePrompt");if(prompt)prompt.hidden=true;
+}
+function startIdleMonitor(){
+ stopIdleMonitor();
+ if(!supabaseSession?.access_token)return;
+ idleLastActivityAt=Date.now();idleLogoutStarted=false;
+ const prompt=$("idlePrompt");if(prompt)prompt.hidden=true;
+ idleActivityHandler=()=>recordStudioActivity();
+ ["keydown","mousedown","click","wheel","touchstart"].forEach(type=>window.addEventListener(type,idleActivityHandler,{passive:true}));
+ idleMonitorInterval=setInterval(()=>{
+  if(!supabaseSession?.access_token||idleLogoutStarted)return;
+  const idleFor=Date.now()-idleLastActivityAt;
+  if(idleFor>=IDLE_LOGOUT_MS){
+   idleLogoutStarted=true;
+   performStudioLogout();
+   return;
+  }
+  if(idleFor>=IDLE_WARNING_MS){
+   const dialog=$("idlePrompt");if(dialog)dialog.hidden=false;
+  }
+ },1000);
+}
+function stopIdleMonitor(){
+ if(idleMonitorInterval){clearInterval(idleMonitorInterval);idleMonitorInterval=null;}
+ if(idleActivityHandler){["keydown","mousedown","click","wheel","touchstart"].forEach(type=>window.removeEventListener(type,idleActivityHandler));idleActivityHandler=null;}
+ const prompt=$("idlePrompt");if(prompt)prompt.hidden=true;
+}
+async function performStudioLogout(){
+ stopIdleMonitor();stopTeamMailPolling();
+ const token=supabaseSession?.access_token;
+ supabaseSession=null;currentProfile=null;localStorage.removeItem("rr_supabase_session");
+ try{if(token)await supabaseRequest("/auth/v1/logout",{method:"POST",headers:{Authorization:"Bearer "+token}});}catch(_){}
+ location.reload();
+}
+$("logoutButton").onclick=performStudioLogout;
+$("idleContinue")?.addEventListener("click",recordStudioActivity);
+$("idleLogout")?.addEventListener("click",performStudioLogout);
 async function restoreSupabaseSession(){
   const raw=localStorage.getItem("rr_supabase_session");if(!raw)return;
   try{
@@ -1214,6 +1253,89 @@ $("teamInviteForm")?.addEventListener("submit",async e=>{
  finally{button.disabled=false;}
 });
 $("teamRefresh")?.addEventListener("click",loadTeamDesk);
+
+// ---- Supabase-backed internal team mail (shared between desktop PCs) ----
+let teamMailRows=[],teamMailProfiles=[],teamMailFolder="inbox",selectedTeamMailId=null,teamMailPollTimer=null,teamMailLoading=false;
+function stopTeamMailPolling(){if(teamMailPollTimer){clearInterval(teamMailPollTimer);teamMailPollTimer=null;}}
+function teamMailStatus(message,bad=false){const el=$("teamMailStatus");if(el){el.textContent=message;el.classList.toggle("error",bad);}}
+function teamMailProfileName(id){
+ const profile=teamMailProfiles.find(p=>p.id===id);
+ return profile?.display_name||profile?.email||"Teammitglied";
+}
+function renderTeamMail(){
+ const uid=supabaseSession?.user?.id||"",list=$("teamMailList"),detail=$("teamMailDetail");
+ if(!list||!detail)return;
+ const rows=teamMailRows.filter(m=>teamMailFolder==="sent"?m.sender_id===uid:(m.sender_id!==uid&&(m.recipient_id===uid||m.recipient_id===null)));
+ const recipient=$("teamMailRecipient");
+ if(recipient){
+  const current=recipient.value||"all";
+  recipient.innerHTML='<option value="all">Alle Teammitglieder</option>'+teamMailProfiles.filter(p=>p.id!==uid).map(p=>'<option value="'+esc(p.id)+'">'+esc(p.display_name||p.email||"Teammitglied")+' · '+esc(p.email||"")+'</option>').join("");
+  recipient.value=[...recipient.options].some(o=>o.value===current)?current:"all";
+ }
+ $("teamMailInboxButton")?.classList.toggle("active",teamMailFolder==="inbox");
+ $("teamMailSentButton")?.classList.toggle("active",teamMailFolder==="sent");
+ list.innerHTML=rows.length?rows.map(m=>{
+  const active=m.id===selectedTeamMailId?" selected":"";
+  const counterpart=teamMailFolder==="sent"?(m.recipient_id?teamMailProfileName(m.recipient_id):"Alle Teammitglieder"):teamMailProfileName(m.sender_id);
+  const unread=teamMailFolder==="inbox"&&m.recipient_id===uid&&!m.read_at;
+  return '<button type="button" class="team-mail-row'+active+(unread?" unread":"")+'" data-team-mail-id="'+esc(m.id)+'"><span class="team-mail-row-top"><strong>'+esc(m.subject)+'</strong><time>'+esc(new Date(m.created_at).toLocaleString("de-DE"))+'</time></span><small>'+esc(counterpart)+(unread?' · UNGELESEN':"")+'</small><span>'+esc(String(m.body||"").slice(0,100))+'</span></button>';
+ }).join(""):'<div class="empty">'+(teamMailFolder==="sent"?"Noch keine gesendeten Nachrichten.":"Dein Posteingang ist leer.")+'</div>';
+ list.querySelectorAll("[data-team-mail-id]").forEach(button=>button.addEventListener("click",()=>openTeamMailMessage(button.dataset.teamMailId)));
+ const selected=teamMailRows.find(m=>m.id===selectedTeamMailId&&rows.some(r=>r.id===m.id));
+ if(!selected){selectedTeamMailId=null;detail.innerHTML='<div class="empty">Wähle eine Nachricht aus dem Postfach.</div>';return;}
+ const from=teamMailProfileName(selected.sender_id);
+ const to=selected.recipient_id?teamMailProfileName(selected.recipient_id):"Alle Teammitglieder";
+ detail.innerHTML='<h3>'+esc(selected.subject)+'</h3><div class="team-mail-meta"><span>VON '+esc(from)+'</span><span>AN '+esc(to)+'</span><time>'+esc(new Date(selected.created_at).toLocaleString("de-DE"))+'</time></div><div class="team-mail-body">'+esc(selected.body)+'</div>';
+}
+async function loadTeamMail(silent=false){
+ if(teamMailLoading||!supabaseSession?.access_token)return;
+ teamMailLoading=true;
+ try{
+  const token=supabaseSession.access_token,uid=supabaseSession.user.id;
+  const [profiles,messages]=await Promise.all([
+   supabaseRequest("/rest/v1/profiles?select=id,email,display_name,role&order=display_name.asc",{headers:{Authorization:"Bearer "+token}}),
+   supabaseRequest("/rest/v1/team_messages?select=id,sender_id,recipient_id,subject,body,created_at,read_at&or=(sender_id.eq."+encodeURIComponent(uid)+",recipient_id.eq."+encodeURIComponent(uid)+",recipient_id.is.null)&order=created_at.desc&limit=100",{headers:{Authorization:"Bearer "+token}})
+  ]);
+  teamMailProfiles=Array.isArray(profiles)?profiles:[];
+  teamMailRows=Array.isArray(messages)?messages:[];
+  if(!teamMailRows.some(m=>m.id===selectedTeamMailId))selectedTeamMailId=null;
+  renderTeamMail();
+  if(!silent)teamMailStatus("POSTFACH SYNCHRONISIERT · "+teamMailRows.length+" NACHRICHTEN");
+  if(!teamMailPollTimer)teamMailPollTimer=setInterval(()=>{if(document.getElementById("teammail")?.classList.contains("active"))loadTeamMail(true);},15000);
+ }catch(error){
+  if(!silent)teamMailStatus("POSTFACH NICHT VERFÜGBAR · "+error.message+" · Bitte team-mail-migration.sql in Supabase ausführen.",true);
+  $("teamMailList").innerHTML='<div class="empty">Team-Mail konnte nicht geladen werden: '+esc(error.message)+'</div>';
+ }finally{teamMailLoading=false;}
+}
+async function openTeamMailMessage(id){
+ const message=teamMailRows.find(m=>m.id===id);if(!message)return;
+ selectedTeamMailId=id;renderTeamMail();
+ const uid=supabaseSession?.user?.id;
+ if(message.recipient_id===uid&&!message.read_at){
+  try{
+   await supabaseRequest("/rest/v1/rpc/mark_team_message_read",{method:"POST",headers:{Authorization:"Bearer "+supabaseSession.access_token},body:JSON.stringify({p_message_id:id})});
+   message.read_at=new Date().toISOString();
+   renderTeamMail();
+  }catch(error){teamMailStatus("NACHRICHT GEÖFFNET · LESSTATUS KONNTE NICHT GESPEICHERT WERDEN",true);}
+ }
+}
+$("teamMailForm")?.addEventListener("submit",async event=>{
+ event.preventDefault();
+ if(!supabaseSession?.access_token){teamMailStatus("BITTE ERNEUT ANMELDEN",true);return;}
+ const subject=$("teamMailSubject").value.trim(),body=$("teamMailBody").value.trim(),choice=$("teamMailRecipient").value;
+ if(!subject||!body){teamMailStatus("BETREFF UND NACHRICHT SIND ERFORDERLICH",true);return;}
+ const button=$("teamMailSend");button.disabled=true;teamMailStatus("NACHRICHT WIRD GESENDET …");
+ try{
+  await supabaseRequest("/rest/v1/team_messages",{method:"POST",headers:{Authorization:"Bearer "+supabaseSession.access_token,Prefer:"return=minimal"},body:JSON.stringify({sender_id:supabaseSession.user.id,recipient_id:choice==="all"?null:choice,subject,body})});
+  $("teamMailForm").reset();teamMailStatus("NACHRICHT ERFOLGREICH GESENDET");
+  await loadTeamMail(true);
+ }catch(error){teamMailStatus("SENDEN FEHLGESCHLAGEN · "+error.message,true);}
+ finally{button.disabled=false;}
+});
+$("teamMailInboxButton")?.addEventListener("click",()=>{teamMailFolder="inbox";selectedTeamMailId=null;renderTeamMail();});
+$("teamMailSentButton")?.addEventListener("click",()=>{teamMailFolder="sent";selectedTeamMailId=null;renderTeamMail();});
+$("teamMailRefresh")?.addEventListener("click",()=>loadTeamMail());
+
 function analyticsMetric(label,value){return '<div class="analytics-metric"><small>'+esc(label)+'</small><strong>'+esc(value===undefined||value===null?"—":String(value))+'</strong></div>';}
 function analyticsRows(rows,formatter){
  return rows.length?rows.map((row,i)=>'<div class="item"><strong>'+esc(formatter(row,i).title)+'</strong><small>'+esc(formatter(row,i).meta||"")+'</small></div>').join(""):'<div class="empty">Noch keine Daten verfügbar.</div>';
