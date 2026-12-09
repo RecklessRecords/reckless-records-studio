@@ -1510,14 +1510,16 @@ async function loadEmergencyAudioAssets(){
  }catch(error){const status=$("autoDjEmergencyStatus");if(status)status.textContent="JINGLE-BIBLIOTHEK NICHT VERFÜGBAR · "+error.message;}
 }
 function rrRenderSafetyDesk(){
- const status=$("autoDjSafetyStatus"),detail=$("autoDjSafetyDetail"),blockLabel=$("autoDjSafetyBlock"),nextLabel=$("autoDjSafetyNext");
+ const status=$("autoDjSafetyStatus"),detail=$("autoDjSafetyDetail"),blockLabel=$("autoDjSafetyBlock"),nextLabel=$("autoDjSafetyNext"),warnings=$("autoDjSafetyWarnings");
  const block=rrCurrentShowBlock(),now=new Date(),minute=now.getHours()*60+now.getMinutes();
- const next=shows.filter(s=>s.date===todayISO()&&minutesOf(s)>minute).sort((a,b)=>minutesOf(a)-minutesOf(b))[0];
+ const upcoming=shows.filter(s=>s.date===todayISO()&&minutesOf(s)+Number(s.duration||10)>minute).sort((a,b)=>minutesOf(a)-minutesOf(b));
+ const next=upcoming[0]||null;
  if(blockLabel)blockLabel.textContent=block?block.title:"Kein Block aktiv";
  if(nextLabel)nextLabel.textContent=next?"Als Nächstes: "+next.time+" · "+next.title:"Keine weiteren Blöcke heute";
  if(status)status.textContent=rrActiveAudio&&!rrActiveAudio.paused?"PLAYOUT LÄUFT":"KEINE AUDIOWIEDERGABE";
  if(detail)detail.textContent=rrActiveAudio&&!rrActiveAudio.paused?((rrCurrentPlayout?.title||"Audio")+" · "+Math.round(rrActiveAudio.currentTime||0)+"s"):"Player bereit · Watchdog aktiv";
- if(next&&["Jingle","Werbung"].includes(next.type)&&!next.mediaPath&&detail)detail.textContent+=" · WARNUNG: "+next.type+" ohne Audio-Datei";
+ const missing=upcoming.filter(item=>(item.type==="Song"&&!item.trackId)||(["Jingle","Werbung"].includes(item.type)&&!item.mediaPath));
+ if(warnings)warnings.innerHTML=missing.length?'<div class="notice">FEHLENDE MEDIEN · '+missing.length+' PROGRAMMBLÖCKE</div>'+missing.slice(0,8).map(item=>'<div class="safety-warning-row"><b>'+esc(item.time)+' · '+esc(item.type)+'</b><span>'+esc(item.title)+' · '+(item.type==="Song"?"Kein Song verknüpft":"Keine private Audio-Datei zugeordnet")+'</span></div>').join(""):'<div class="statusline">SENDPLAN-ASSETS OK · Keine fehlenden Musik-/Jingle-/Werbe-Zuordnungen.</div>';
 }
 async function playEmergencyJingle(){
  const status=$("autoDjEmergencyStatus"),asset=privateJingles.find(x=>x.id===$("autoDjEmergencyJingle")?.value);
@@ -1619,6 +1621,16 @@ async function rrPlayScheduledMediaBlock(block){
   rrCurrentPlayout={title:block.mediaTitle||block.title,artist:block.type,startedAt:new Date().toISOString(),kind:"scheduled-media",blockKey:[block.date,block.time,block.type,block.mediaPath].join("|")};
   $("musicNowPlaying").textContent="ON AIR · "+(block.type==="Werbung"?"WERBUNG · ":"JINGLE · ")+(block.mediaTitle||block.title);
   rrLogBroadcastEvent(block.type==="Werbung"?"AD_STARTED":"JINGLE_STARTED",{title:block.mediaTitle||block.title,media_path:block.mediaPath});
+  if(block.type==="Werbung"&&block.campaignId){
+   const campaign=rrAds.find(item=>String(item.id)===String(block.campaignId));
+   if(campaign){
+    campaign.playHistory=Array.isArray(campaign.playHistory)?campaign.playHistory:[];
+    campaign.playHistory.push({at:new Date().toISOString(),date:block.date,time:block.time,title:block.title});
+    if(campaign.playHistory.length>500)campaign.playHistory=campaign.playHistory.slice(-500);
+    rrWrite("rr_ad_campaigns",rrAds);
+    if($("adplanner")?.classList.contains("active"))renderAds();
+   }
+  }
  }catch(error){
   if($("musicNowPlaying"))$("musicNowPlaying").textContent="AUTO-DJ · "+block.type+" NICHT ABGESPIELT · "+error.message;
   rrAutomationStatus(block.type+" konnte nicht geladen werden: "+error.message);
