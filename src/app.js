@@ -8,6 +8,8 @@ shows = shows.map(s => ({...s, date:s.date || selectedDate, duration:Number(s.du
 write("rr_shows",shows);
 let templates = read("rr_templates");
 let studioMediaAssets=[];
+let studioMediaCategory="all";
+let studioMediaSearch="";
 let articleImageObjectUrl=null;
 let mediaPreviewObjectUrl=null;
 function page(p){document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===p));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===p));render();if(p==="music"){renderMusic();loadCloudTracks();}if(p==="livedesk")renderLiveDesk();if(p==="adplanner")renderAds();if(p==="teamdesk")loadTeamDesk();if(p==="radiostats")loadRadioAnalytics();if(p==="station")refreshStation();if(p==="lautadmin")initLautAdmin();if(p==="production")renderProduction();if(p==="promo")renderPromos();if(p==="admin")loadAdminModule(activeAdminModule);if(p==="finance")loadFinance();if(p==="jingles"){renderBriefings();loadPrivateJingles();}if(p==="media")loadStudioMediaAssets();if(p==="articles")loadStudioMediaAssets({silent:true});if(p==="adplanner"){renderAds();loadCommercialAudioAssets();}if(p==="promo"){renderPromos();loadStudioMediaAssets({silent:true}).then(renderPromoImageOptions);}if(p==="automation"){renderAutomationDesk();loadEmergencyAudioAssets();}}
@@ -989,7 +991,7 @@ $("smoothPlanTimes")?.addEventListener("click",()=>{
 });
 refreshTemplates();
 
-async function uploadStudioImage(file){
+async function uploadStudioImage(file,category="other"){
  if(!file||!String(file.type||"").startsWith("image/"))throw new Error("Bitte eine gültige Bilddatei auswählen.");
  if(!supabaseSession?.access_token||!supabaseSession.user?.id)throw new Error("Bitte zuerst im Studio anmelden.");
  if(file.size>25*1024*1024)throw new Error("Das Bild darf höchstens 25 MB groß sein.");
@@ -1003,7 +1005,7 @@ async function uploadStudioImage(file){
  try{
   const rows=await supabaseRequest("/rest/v1/media_assets?select=id,object_path,file_name,mime_type,size_bytes,alt_text,created_at",{
    method:"POST",headers:{Authorization:"Bearer "+supabaseSession.access_token,Prefer:"return=representation"},
-   body:JSON.stringify({bucket:"studio-media",object_path:path,file_name:file.name,mime_type:file.type,size_bytes:file.size,alt_text:"image · Media Manager",uploaded_by:supabaseSession.user.id})
+   body:JSON.stringify({bucket:"studio-media",object_path:path,file_name:file.name,mime_type:file.type,size_bytes:file.size,alt_text:"image · "+String(category||"other").toLowerCase(),uploaded_by:supabaseSession.user.id})
   });
   const asset=Array.isArray(rows)?rows[0]:rows;
   if(!asset?.id)throw new Error("Medieneintrag konnte nicht angelegt werden.");
@@ -1071,8 +1073,15 @@ async function downloadStudioImage(url,name){
 }
 function renderStudioMediaAssets(){
  const host=$("mediaList");if(!host)return;
- host.innerHTML=studioMediaAssets.length?studioMediaAssets.map((asset,i)=>'<article class="media-tile"><button type="button" class="media-thumb-button" data-media-preview="'+i+'" title="Bild groß öffnen"><img data-media-thumb="'+i+'" alt="'+esc(asset.file_name)+'" loading="lazy"></button><b>'+esc(asset.file_name)+'</b><small>'+((Number(asset.size_bytes||0)/1024/1024).toFixed(2))+' MB</small><div class="media-tile-actions"><button type="button" class="mini" data-media-open="'+i+'">GROSS ANSEHEN</button><button type="button" class="mini" data-media-download="'+i+'">DOWNLOAD</button></div></article>').join(""):'<div class="empty">Noch keine Bilder gespeichert. Lade oben Bilder hoch.</div>';
- studioMediaAssets.forEach(async(asset,i)=>{
+ const q=studioMediaSearch.trim().toLowerCase();
+ const rows=studioMediaAssets.filter(asset=>{
+  const category=String(asset.alt_text||"").split("·").pop().trim().toLowerCase();
+  const matchesCategory=studioMediaCategory==="all"||category===studioMediaCategory;
+  const matchesSearch=!q||(String(asset.file_name||"").toLowerCase().includes(q)||String(asset.alt_text||"").toLowerCase().includes(q));
+  return matchesCategory&&matchesSearch;
+ });
+ host.innerHTML=rows.length?rows.map((asset,i)=>'<article class="media-tile"><button type="button" class="media-thumb-button" data-media-preview="'+i+'" title="Bild groß öffnen"><img data-media-thumb="'+i+'" alt="'+esc(asset.file_name)+'" loading="lazy"></button><b>'+esc(asset.file_name)+'</b><small>'+esc(String(asset.alt_text||"Bild").split("·").pop().trim())+' · '+((Number(asset.size_bytes||0)/1024/1024).toFixed(2))+' MB</small><div class="media-tile-actions"><button type="button" class="mini" data-media-open="'+i+'">GROSS ANSEHEN</button><button type="button" class="mini" data-media-download="'+i+'">DOWNLOAD</button></div></article>').join(""):'<div class="empty">'+(studioMediaAssets.length?"Keine Bilder passen zu Suche oder Filter.":"Noch keine Bilder gespeichert. Lade oben Bilder hoch.")+'</div>';
+ rows.forEach(async(asset,i)=>{
   try{
    const url=await signedJingleUrl(asset.object_path);
    const img=host.querySelector('[data-media-thumb="'+i+'"]');if(img)img.src=url;
@@ -1082,7 +1091,10 @@ function renderStudioMediaAssets(){
    host.querySelector('[data-media-download="'+i+'"]')?.addEventListener("click",()=>downloadStudioImage(url,asset.file_name));
   }catch(error){const img=host.querySelector('[data-media-thumb="'+i+'"]');if(img)img.alt="Vorschau nicht verfügbar";}
  });
+ const count=$("mediaAssetCount");if(count)count.textContent=rows.length+" / "+studioMediaAssets.length+" BILDER";
 }
+$("mediaSearch")?.addEventListener("input",event=>{studioMediaSearch=event.target.value||"";renderStudioMediaAssets();});
+$("mediaCategoryFilter")?.addEventListener("change",event=>{studioMediaCategory=event.target.value||"all";renderStudioMediaAssets();});
 async function renderArticleImageThumbs(){
  document.querySelectorAll("[data-article-thumb]").forEach(async img=>{
   const article=articles[Number(img.dataset.articleThumb)];if(!article?.imagePath)return;
@@ -1099,7 +1111,7 @@ $("mediaFiles")?.addEventListener("change",async event=>{
  try{
   for(const file of files){
    if(status)status.textContent="LADEN · "+file.name;
-   try{await uploadStudioImage(file);uploaded++;}catch(error){failed.push(file.name+": "+error.message);}
+   try{await uploadStudioImage(file,$("mediaUploadCategory")?.value||"other");uploaded++;}catch(error){failed.push(file.name+": "+error.message);}
   }
   if(status)status.textContent=uploaded+" BILD(ER) DAUERHAFT GESPEICHERT"+(failed.length?" · FEHLER: "+failed.join(" | "):"");
   event.target.value="";
