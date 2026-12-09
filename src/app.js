@@ -258,7 +258,7 @@ $("loginForm").onsubmit=async e=>{
   if(!result.access_token||!result.user)throw new Error("Supabase hat keine gültige Sitzung zurückgegeben.");
   await beginMandatoryMfa(result);
  }catch(err){supabaseSession=null;$("mfaGate").hidden=true;setLoginStatus(err.message||"Anmeldung fehlgeschlagen.",true);}
- finally{btn.disabled=false;btn.textContent="SICHER ANMELDEN ↗";}
+ finally{btn.disabled=false;btn.textContent="ANMELDEN ↗";}
 };
 let idleMonitorInterval=null,idleLastActivityAt=0,idleActivityHandler=null,idleLogoutStarted=false;
 const IDLE_WARNING_MS=30*60*1000,IDLE_LOGOUT_MS=60*60*1000;
