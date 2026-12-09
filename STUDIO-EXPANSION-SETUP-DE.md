@@ -24,7 +24,7 @@ Das bestehende Server-Secret `ELEVENLABS_API_KEY` bleibt ausschließlich in Supa
 - Die Medien- und Artikelbibliothek ist privat und authentifizierten Studio-Mitgliedern zugänglich.
 - Wiedergabe-Watchdog und Notfallsteuerung betreffen die lokale Desktop-Wiedergabe. Die App sendet weiterhin nicht direkt in den laut.fm-Encoder und läuft nicht als Dienst, wenn sie geschlossen ist.
 - Die Promo-Funktion speichert und formatiert Inhalte. Sie postet nicht selbstständig auf Instagram, Facebook, TikTok oder Discord.
-- Der Radio Producer verwendet derzeit eine transparente, bibliotheksbasierte Planungslogik und keine freie Textgenerierung durch ein LLM.
+- Der Radio Producer nutzt jetzt die OpenAI Responses API mit strukturiertem JSON-Output (GPT-6.2 Sol). Die KI wählt Tracks und Audio-Assets ausschließlich aus dem übergebenen Bibliotheksinventar; Server-Validierung prüft IDs, Zeitfenster und Überschneidungen, bevor der Plan an die Desktop-App zurückgegeben wird. Für den KI-Modus muss das Server-Secret OPENAI_API_KEY in Supabase gesetzt sein; optional steuert OPENAI_RADIO_PRODUCER_MODEL die Modell-ID.
 
 ---
 
