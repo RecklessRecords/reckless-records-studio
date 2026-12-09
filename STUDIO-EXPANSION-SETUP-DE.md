@@ -1,5 +1,12 @@
 # Reckless Records Studio – Erweiterte Cloud- und Audiofunktionen
 
+## MFA-Fehlerbehebung · Version 0.0.1553
+
+- Der TOTP-Setup-Ablauf erstellt jetzt unmittelbar vor jeder Verifikation eine frische Supabase-Challenge und übergibt deren ID zusammen mit dem 6-stelligen Code.
+- Bereits verifizierte Faktoren erhalten die Challenge ebenfalls erst beim Absenden des Codes; abgelaufene Challenge-IDs werden nicht wiederverwendet.
+- Das Supabase-QR-SVG wird als Bilddatenquelle gerendert, statt rohes SVG direkt als `img src` zu verwenden.
+- Beim Abbrechen einer noch nicht verifizierten MFA-Einrichtung wird der temporäre Faktor bestmöglich entfernt. Bereits verifizierte Faktoren bleiben unangetastet.
+
 # Studio-Upgrade 0.0.1550
 
 ## Neue Funktionen
