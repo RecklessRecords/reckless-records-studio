@@ -1,6 +1,6 @@
 # Reckless Records Studio – Erweiterte Cloud- und Audiofunktionen
 
-# Studio-Upgrade 0.0.1549
+# Studio-Upgrade 0.0.1550
 
 ## Neue Funktionen
 - **AI Jingle Maker:** Die Edge Function erzeugt Sprache und ein instrumentales Musikbett. Der Desktop-Renderer mischt und komprimiert beide Quellen zu einem privaten WAV-Master und legt ihn direkt in der Jingle-Bibliothek ab. Für das Musikmodell ist ein Eleven Music API-Zugang erforderlich.
