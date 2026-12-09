@@ -1152,6 +1152,23 @@ function changePlanDay(delta){const d=new Date(selectedDate+"T12:00:00");d.setDa
 $("planDate")?.addEventListener("change",e=>{if(e.target.value){selectedDate=e.target.value;clearWarning();render();}});
 $("prevDay")?.addEventListener("click",()=>changePlanDay(-1));
 $("nextDay")?.addEventListener("click",()=>changePlanDay(1));
+$("clearDayBlocks")?.addEventListener("click",()=>{
+ const day=blocksForDay();
+ if(!day.length){$("plannerActionStatus").textContent="DER ZEITRASTER IST BEREITS LEER · "+selectedDate;return;}
+ const dateLabel=new Date(selectedDate+"T12:00:00").toLocaleDateString("de-DE");
+ if(!confirm("Wirklich alle "+day.length+" Programmblöcke am "+dateLabel+" aus dem Zeitraster löschen? Andere Tage und gespeicherte Vorlagen bleiben erhalten."))return;
+ const removed=shows.filter(item=>item.date===selectedDate);
+ const ids=JSON.parse(localStorage.getItem("rr_deleted_show_ids")||"[]");
+ removed.forEach(item=>{if(item.id)ids.push(item.id);});
+ localStorage.setItem("rr_deleted_show_ids",JSON.stringify([...new Set(ids)]));
+ shows=shows.filter(item=>item.date!==selectedDate);
+ write("rr_shows",shows);
+ clearWarning();
+ render();
+ $("blockDetails").innerHTML='<div class="empty">Alle Blöcke dieses Tages wurden gelöscht. Wähle einen neuen Block in der Zeitachse aus.</div>';
+ $("plannerActionStatus").textContent=removed.length+" BLÖCKE AM "+dateLabel+" GELÖSCHT · ANDERE TAGE BLEIBEN UNVERÄNDERT";
+ syncCloudShows(true);
+});
 $("autoArrange")?.addEventListener("click",()=>{
  const day=blocksForDay();
  if(!day.length){showWarning("AUTO-PLAN NICHT MÖGLICH: Für diesen Tag sind noch keine Programmblöcke angelegt. Lege links Blöcke an oder lade zuerst eine Sendungs-Vorlage.");return;}
