@@ -95,13 +95,21 @@ Deno.serve(async (req: Request) => {
 
   if (jobError || !job) return jsonError("Generierungsauftrag konnte nicht angelegt werden: " + (jobError?.message || "unbekannter Datenbankfehler"), 400, corsHeaders);
 
-  const path = "jingles/ai/" + user.id + "/" + job.id + ".mp3";
-  let assetId: string | null = null;
-  let uploaded = false;
+  const voicePath = "jingle-sources/" + user.id + "/" + job.id + "-voice.mp3";
+  const musicPath = "jingle-sources/" + user.id + "/" + job.id + "-music.mp3";
+  const uploadedPaths: string[] = [];
 
   try {
-    const generated = await fetch(
-      "https://api.elevenlabs.io/v1/text-to-speech/" + encodeURIComponent(voiceId) + "?output_format=mp3_44100_128",
+    const musicLengthMs = Math.max(3000, Math.min(60000, Number(durationLabel.slice(0, -1)) * 1000));
+    const musicPrompt = String(body.musicPrompt || "").trim().slice(0, 1200) ||
+      "A polished, short instrumental radio imaging bed for a German-language broadcast. " +
+      "Genre and production style: " + style + ". Structure: " + structure + ". " +
+      "Punchy branded opening, energetic groove, clear midrange space for a spoken voice, " +
+      "broadcast-ready transients, controlled bass and a decisive ending. No vocals, no lyrics, " +
+      "no spoken words, no recognizable melodies, no artist imitation.";
+    const [generated, musicGenerated] = await Promise.all([
+      fetch(
+        "https://api.elevenlabs.io/v1/text-to-speech/" + encodeURIComponent(voiceId) + "?output_format=mp3_44100_128",
       {
         method: "POST",
         headers: {
@@ -114,9 +122,27 @@ Deno.serve(async (req: Request) => {
           model_id: "eleven_multilingual_v2",
           voice_settings: voiceProfiles[voiceProfile],
         }),
-        signal: AbortSignal.timeout(90_000),
-      },
-    );
+        signal: AbortSignal.timeout(120_000),
+      }),
+      fetch(
+        "https://api.elevenlabs.io/v1/music?output_format=mp3_48000_192",
+        {
+          method: "POST",
+          headers: {
+            "xi-api-key": apiKey,
+            "Content-Type": "application/json",
+            "Accept": "audio/mpeg",
+          },
+          body: JSON.stringify({
+            prompt: musicPrompt,
+            music_length_ms: musicLengthMs,
+            model_id: "music_v2_5",
+            force_instrumental: true,
+          }),
+          signal: AbortSignal.timeout(180_000),
+        },
+      ),
+    ]);
 
     if (!generated.ok) {
       const details = (await generated.text()).slice(0, 300);
@@ -128,55 +154,55 @@ Deno.serve(async (req: Request) => {
       throw new Error("ElevenLabs hat keine Audiodatei zurückgegeben.");
     }
 
-    const audio = new Uint8Array(await generated.arrayBuffer());
-    if (!audio.length) throw new Error("ElevenLabs hat eine leere Audiodatei zurückgegeben.");
-    if (audio.length > 50 * 1024 * 1024) throw new Error("Generierte Datei überschreitet 50 MB.");
+    if (!musicGenerated.ok) {
+      const details = (await musicGenerated.text()).slice(0, 500);
+      throw new Error(
+        "ElevenLabs Music API (" + musicGenerated.status + "): " + details +
+        ((musicGenerated.status === 401 || musicGenerated.status === 403)
+          ? " · Prüfe den API-Zugang zu Eleven Music für deinen Tarif."
+          : ""),
+      );
+    }
+    const musicType = musicGenerated.headers.get("content-type") || "";
+    if (!musicType.toLowerCase().includes("audio/")) {
+      throw new Error("ElevenLabs Music API hat keine Audiodatei zurückgegeben.");
+    }
 
-    const { error: uploadError } = await userClient.storage.from("studio-media").upload(path, audio, {
+    const voiceAudio = new Uint8Array(await generated.arrayBuffer());
+    const musicAudio = new Uint8Array(await musicGenerated.arrayBuffer());
+    if (!voiceAudio.length || !musicAudio.length) {
+      throw new Error("ElevenLabs hat eine leere Audioquelle zurückgegeben.");
+    }
+    if (voiceAudio.length + musicAudio.length > 50 * 1024 * 1024) {
+      throw new Error("Die generierten Audioquellen überschreiten zusammen 50 MB.");
+    }
+
+    const { error: voiceUploadError } = await userClient.storage.from("studio-media").upload(voicePath, voiceAudio, {
       contentType: "audio/mpeg",
       upsert: false,
     });
-    if (uploadError) throw uploadError;
-    uploaded = true;
+    if (voiceUploadError) throw voiceUploadError;
+    uploadedPaths.push(voicePath);
 
-    const { data: asset, error: assetError } = await userClient.from("media_assets").insert({
-      bucket: "studio-media",
-      object_path: path,
-      file_name: title.replace(/[^a-z0-9-_]+/gi, "-") + ".mp3",
-      mime_type: "audio/mpeg",
-      size_bytes: audio.length,
-      alt_text: kind + " · " + structure + " · " + voiceProfile + " · KI-Stimme · privat",
-      uploaded_by: user.id,
-    }).select("id").single();
-
-    if (assetError || !asset) throw assetError || new Error("Medieneintrag konnte nicht angelegt werden.");
-    assetId = asset.id;
-
-    const { error: completionError } = await userClient.from("audio_generation_jobs").update({
-      status: "completed",
-      media_asset_id: asset.id,
-      completed_at: new Date().toISOString(),
-      error_message: null,
-    }).eq("id", job.id);
-
-    if (completionError) throw completionError;
+    const { error: musicUploadError } = await userClient.storage.from("studio-media").upload(musicPath, musicAudio, {
+      contentType: "audio/mpeg",
+      upsert: false,
+    });
+    if (musicUploadError) throw musicUploadError;
+    uploadedPaths.push(musicPath);
 
     return Response.json({
       ok: true,
       jobId: job.id,
-      assetId: asset.id,
-      path,
-      sizeBytes: audio.length,
-      mimeType: "audio/mpeg",
+      voicePath,
+      musicPath,
       durationTarget: durationLabel,
-      note: "Gesprochene KI-Stimme; keine Musikkomposition.",
+      musicModel: "music_v2_5",
+      note: "KI-Sprechstimme und Instrumentalbett sind bereit zum automatischen Mastering im Jingle Maker.",
     }, { headers: corsHeaders });
   } catch (error) {
-    if (assetId) {
-      await userClient.from("media_assets").delete().eq("id", assetId);
-    }
-    if (uploaded) {
-      await userClient.storage.from("studio-media").remove([path]);
+    if (uploadedPaths.length) {
+      await userClient.storage.from("studio-media").remove(uploadedPaths);
     }
     const message = String(error instanceof Error ? error.message : error).slice(0, 1000);
     await userClient.from("audio_generation_jobs").update({
