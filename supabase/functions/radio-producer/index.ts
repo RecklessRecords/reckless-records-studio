@@ -221,8 +221,15 @@ Deno.serve(async (req: Request) => {
     });
   }
 
-  const addMandatory = (kind: string, start: number, duration: number, blockTitle: string, mediaAssetId = "", campaignId = "") => {
-    if (normalized.some((x) => x.kind === kind && x.start_minute === start)) return;
+  const ensureMandatory = (kind: string, start: number, duration: number, blockTitle: string, mediaAssetId = "", campaignId = "") => {
+    const existing = normalized.find((x) => x.kind === kind && x.start_minute === start);
+    if (existing) {
+      existing.duration_minute = duration;
+      existing.title = blockTitle;
+      if (mediaAssetId && !existing.media_asset_id) existing.media_asset_id = mediaAssetId;
+      if (campaignId && !existing.campaign_id) existing.campaign_id = campaignId;
+      return;
+    }
     normalized.push({
       kind, start_minute: start, duration_minute: duration, title: blockTitle, host: "",
       track_id: "", media_asset_id: mediaAssetId, campaign_id: campaignId,
@@ -234,8 +241,8 @@ Deno.serve(async (req: Request) => {
     for (let hour = Math.floor(startMinute / 60); hour < Math.ceil(endMinute / 60); hour++) {
       const minute = hour * 60;
       if (minute >= startMinute && minute + 5 <= endMinute) {
-        addMandatory("news", minute, 3, "News · Top of the Hour");
-        addMandatory("traffic", minute + 3, 2, "Server-Traffic · Top of the Hour");
+        ensureMandatory("news", minute, 3, "News · Top of the Hour");
+        ensureMandatory("traffic", minute + 3, 2, "Server-Traffic · Top of the Hour");
       }
     }
   }
@@ -245,30 +252,13 @@ Deno.serve(async (req: Request) => {
         if (minute < startMinute || minute + 2 > endMinute) continue;
         const chosenJingle = jingles[0];
         const chosenAd = campaigns[0] || advertisements[0];
-        const existingJingle = normalized.find((x) => x.kind === "jingle" && x.start_minute === minute);
-        if (!existingJingle) {
-          addMandatory("jingle", minute, 1, chosenJingle?.title || "Station-Jingle · Audio zuordnen", chosenJingle?.id || "");
-        } else if (!existingJingle.media_asset_id && chosenJingle) {
-          existingJingle.media_asset_id = chosenJingle.id;
-          existingJingle.title = chosenJingle.title;
-        }
-        const existingAd = normalized.find((x) => x.kind === "advertisement" && x.start_minute === minute + 1);
+        const chosenJingleTitle = chosenJingle?.title || "Station-Jingle · Audio zuordnen";
+        ensureMandatory("jingle", minute, 1, chosenJingleTitle, chosenJingle?.id || "");
         const defaultAdIsCampaign = chosenAd?.kind === "campaign";
         const defaultMediaId = defaultAdIsCampaign ? chosenAd.media_asset_id : chosenAd?.id || "";
         const defaultCampaignId = defaultAdIsCampaign ? chosenAd.id : "";
-        if (!existingAd) {
-          normalized.push({
-            kind: "advertisement", start_minute: minute + 1, duration_minute: 1,
-            title: chosenAd?.title || "Werbespot · Audio zuordnen", host: "",
-            track_id: "", media_asset_id: defaultMediaId || "",
-            campaign_id: defaultCampaignId || "",
-            note: "Vom Sendeplan-Regelwerk ergänzt.",
-          });
-        } else if (!existingAd.media_asset_id && !existingAd.campaign_id && chosenAd) {
-          existingAd.media_asset_id = defaultMediaId || "";
-          existingAd.campaign_id = defaultCampaignId || "";
-          existingAd.title = chosenAd.title || existingAd.title;
-        }
+        const chosenAdTitle = chosenAd?.title || "Werbespot · Audio zuordnen";
+        ensureMandatory("advertisement", minute + 1, 1, chosenAdTitle, defaultMediaId || "", defaultCampaignId || "");
       }
     }
   }
