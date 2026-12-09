@@ -397,45 +397,46 @@
       <div class="panel"><div class="panel-title">NEUES TEAMMITGLIED EINLADEN</div><form id="teamInviteForm" class="team-invite-grid"><label>ANZEIGENAME<input id="teamInviteName" required maxlength="80" placeholder="DJ Alex"></label><label>E-MAIL-ADRESSE<input id="teamInviteEmail" type="email" required placeholder="alex@example.com"></label><label>ROLLE<select id="teamInviteRole"><option value="dj">DJ</option><option value="editor">Redaktion / Editor</option><option value="viewer">Nur lesen</option></select></label><button class="glowbtn" type="submit" id="teamInviteSubmit">EINLADUNG SENDEN</button></form><div class="statusline" id="teamInviteStatus">EINLADUNGEN NUR DURCH OWNER / ADMIN</div><p class="muted tiny">Das neue Mitglied erhält eine Supabase-Einladung per E-Mail und setzt sein eigenes Passwort. Owner- und Adminrechte können hier aus Sicherheitsgründen nicht vergeben werden.</p></div><div class="panel"><div class="panel-title">TEAMMITGLIEDER</div><button class="mini" id="teamRefresh">TEAM AKTUALISIEREN ↻</button><div id="teamList" class="itemlist"></div><p class="muted tiny">Rollen und Zugriffe werden serverseitig durch Supabase-RLS geprüft. Kein Passwort wird im Studio angezeigt.</p></div>
     </section>
     <section class="page" id="teammail">
-      <div class="eyebrow">TEAM COMMUNICATION / INTERNAL MAIL</div>
-      <h1>TEAM <span>MAIL</span></h1>
-      <p class="sub">Interne Nachrichten zwischen den Reckless-Records-Teamkonten. Nachrichten werden in Supabase gespeichert und auf allen angemeldeten Rechnern synchronisiert.</p>
-      <div class="team-mail-layout">
-        <div class="panel team-mail-compose">
-          <div class="panel-title">NEUE NACHRICHT</div>
-          <form id="teamMailForm">
-            <label>EMPFÄNGER
-              <select id="teamMailRecipient" required>
-                <option value="all">Alle Teammitglieder</option>
-              </select>
-            </label>
-            <label>BETREFF
-              <input id="teamMailSubject" maxlength="160" required placeholder="Worum geht es?">
-            </label>
-            <label>NACHRICHT
-              <textarea id="teamMailBody" rows="8" maxlength="10000" required placeholder="Deine Nachricht an das Team …"></textarea>
-            </label>
-            <button class="glowbtn full" type="submit" id="teamMailSend">NACHRICHT SENDEN ↗</button>
-            <div class="statusline" id="teamMailStatus">BEREIT · TEAM-MAIL</div>
-          </form>
-        </div>
-        <div class="panel team-mail-inbox">
-          <div class="team-mail-toolbar">
-            <div class="panel-title">POSTFACH</div>
-            <div class="row">
-              <button type="button" class="mini active" id="teamMailInboxButton">EINGANG</button>
-              <button type="button" class="mini" id="teamMailSentButton">GESENDET</button>
-              <button type="button" class="mini" id="teamMailRefresh">↻</button>
-            </div>
-          </div>
-          <div id="teamMailList" class="team-mail-list"><div class="empty">Postfach wird geladen …</div></div>
-        </div>
-        <div class="panel team-mail-reading">
-          <div class="panel-title">NACHRICHT</div>
-          <div id="teamMailDetail" class="team-mail-detail"><div class="empty">Wähle eine Nachricht aus dem Postfach.</div></div>
+      <div class="team-mail-heading">
+        <div><div class="eyebrow">RECKLESS RECORDS / INTERNAL COMMUNICATION</div><h1>MAIL <span>DESK</span></h1><p class="sub">Dein Team-Postfach · auf allen Studio-Rechnern synchronisiert</p></div>
+        <div class="team-mail-account"><span class="team-mail-account-icon">✉</span><span><small>ANGEMELDET ALS</small><strong id="teamMailAccount">—</strong></span></div>
+      </div>
+      <div class="team-mail-app panel">
+        <header class="team-mail-app-header">
+          <div class="team-mail-app-brand"><span class="team-mail-brand-icon">R</span><span><strong>RECKLESS MAIL</strong><small>INTERNES TEAM-POSTFACH</small></span></div>
+          <div class="team-mail-app-actions"><span class="team-mail-sync"><i></i> CLOUD-SYNC</span><button type="button" class="glowbtn" id="teamMailComposeOpen">＋ NEUE E-MAIL</button><button type="button" class="mini" id="teamMailRefresh" title="Postfach aktualisieren">↻</button></div>
+        </header>
+        <div class="team-mail-workspace">
+          <aside class="team-mail-sidebar">
+            <div class="team-mail-sidebar-label">POSTFACH</div>
+            <button type="button" class="team-mail-folder active" id="teamMailInboxButton" data-team-mail-folder="inbox"><span>▣</span> Posteingang <b id="teamMailUnreadCount">0</b></button>
+            <button type="button" class="team-mail-folder" id="teamMailSentButton" data-team-mail-folder="sent"><span>↗</span> Gesendet</button>
+            <button type="button" class="team-mail-folder" id="teamMailAllButton" data-team-mail-folder="all"><span>▤</span> Alle E-Mails</button>
+            <div class="team-mail-sidebar-note"><span class="team-mail-online-dot"></span> Mit Reckless Cloud verbunden</div>
+          </aside>
+          <section class="team-mail-listpane">
+            <div class="team-mail-list-header"><div><small id="teamMailFolderEyebrow">DEIN POSTFACH</small><h2 id="teamMailFolderTitle">Posteingang</h2></div><span id="teamMailCount" class="team-mail-count">0 E-MAILS</span></div>
+            <div class="team-mail-search"><span>⌕</span><input id="teamMailSearch" type="search" placeholder="E-Mails durchsuchen …" autocomplete="off"></div>
+            <div id="teamMailList" class="team-mail-list"><div class="empty">Postfach wird geladen …</div></div>
+          </section>
+          <article class="team-mail-reader">
+            <div id="teamMailDetail" class="team-mail-detail"><div class="team-mail-empty-state"><span>✉</span><strong>Keine E-Mail ausgewählt</strong><small>Wähle links eine Nachricht aus, um sie zu lesen.</small></div></div>
+          </article>
         </div>
       </div>
-      <p class="muted tiny">Neue Nachrichten werden während dieses Bereichs alle 15 Sekunden abgerufen. Dafür müssen die Team-Mail-Datenbankmigration und die zugehörigen RLS-Regeln in Supabase einmalig eingerichtet sein.</p>
+      <p class="muted tiny team-mail-footnote">Neue E-Mails werden alle 15 Sekunden abgerufen, solange das Postfach geöffnet ist. Interne Teamnachrichten; kein Versand an externe E-Mail-Adressen.</p>
+      <div id="teamMailComposeModal" class="team-mail-compose-modal" hidden role="dialog" aria-modal="true" aria-labelledby="teamMailComposeTitle">
+        <div class="team-mail-compose-window">
+          <header><span id="teamMailComposeTitle">Neue E-Mail verfassen</span><button type="button" id="teamMailComposeClose" aria-label="Schließen">×</button></header>
+          <form id="teamMailForm">
+            <div class="team-mail-compose-field"><label for="teamMailFrom">VON</label><input id="teamMailFrom" readonly></div>
+            <div class="team-mail-compose-field"><label for="teamMailRecipient">AN</label><select id="teamMailRecipient" required><option value="all">Alle Teammitglieder</option></select></div>
+            <div class="team-mail-compose-field"><label for="teamMailSubject">BETREFF</label><input id="teamMailSubject" maxlength="160" required placeholder="Betreff der E-Mail"></div>
+            <div class="team-mail-compose-message"><textarea id="teamMailBody" rows="10" maxlength="10000" required placeholder="Schreibe deine Nachricht …"></textarea></div>
+            <footer><span id="teamMailStatus">BEREIT · TEAM-MAIL</span><div><button type="button" class="ghost" id="teamMailComposeCancel">Abbrechen</button><button class="glowbtn" type="submit" id="teamMailSend">SENDEN ↗</button></div></footer>
+          </form>
+        </div>
+      </div>
     </section>
     <section class="page" id="radiostats">
       <div class="eyebrow">BROADCAST INTELLIGENCE / LOCAL ANALYTICS</div><h1>RADIO <span>ANALYTICS</span></h1><p class="sub">Lokale Auswertung von Wiedergaben, Programmzeiten, Rotation und Kampagnen.</p>
