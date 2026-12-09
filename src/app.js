@@ -16,7 +16,7 @@ let articleGalleryItems=[];
 let articleGalleryNewFiles=[];
 let articleGalleryObjectUrls=[];
 let mediaPreviewObjectUrl=null;
-function page(p){document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===p));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===p));render();if(p==="music"){renderMusic();loadCloudTracks();}if(p==="livedesk")renderLiveDesk();if(p==="adplanner")renderAds();if(p==="teamdesk")loadTeamDesk();if(p==="radiostats")loadRadioAnalytics();if(p==="station")refreshStation();if(p==="lautadmin")initLautAdmin();if(p==="production")renderProduction();if(p==="promo")renderPromos();if(p==="admin")loadAdminModule(activeAdminModule);if(p==="finance")loadFinance();if(p==="jingles"){renderBriefings();loadPrivateJingles();}if(p==="media")loadStudioMediaAssets();if(p==="articles"){loadStudioMediaAssets({silent:true});syncCloudArticles().then(()=>render());}if(p==="adplanner"){renderAds();loadCommercialAudioAssets();}if(p==="promo"){renderPromos();loadStudioMediaAssets({silent:true}).then(renderPromoImageOptions);}if(p==="automation"){renderAutomationDesk();loadEmergencyAudioAssets();}}
+function page(p){document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===p));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===p));render();if(p==="music"){renderMusic();loadCloudTracks();}if(p==="livedesk")renderLiveDesk();if(p==="adplanner"){renderAds();loadCommercialAudioAssets();}if(p!=="teammail")stopTeamMailPolling();if(p==="teamdesk")loadTeamDesk();if(p==="teammail")loadTeamMail();if(p==="radiostats")loadRadioAnalytics();if(p==="station")refreshStation();if(p==="lautadmin")initLautAdmin();if(p==="production")renderProduction();if(p==="promo"){renderPromos();loadStudioMediaAssets({silent:true}).then(renderPromoImageOptions);}if(p==="admin")loadAdminModule(activeAdminModule);if(p==="finance")loadFinance();if(p==="jingles"){renderBriefings();loadPrivateJingles();}if(p==="media")loadStudioMediaAssets();if(p==="articles"){loadStudioMediaAssets({silent:true});syncCloudArticles().then(()=>render());}if(p==="automation"){renderAutomationDesk();loadEmergencyAudioAssets();}}
 document.querySelectorAll(".nav").forEach(b=>b.onclick=()=>page(b.dataset.page));
 document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>page(b.dataset.go));
 function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
@@ -30,6 +30,7 @@ const base44 = null;
 function setLoginStatus(message, bad=false){const el=$("loginStatus");if(el){el.textContent=message;el.classList.toggle("error",bad);}}
 function revealWorkspace(user, profile){
   $("loginGate").classList.add("login-hidden");
+  startIdleMonitor();
   const role=profile?.role||"viewer";
   $("signedInUser").textContent=((user.user_metadata?.full_name||user.user_metadata?.name||user.email||"SUPABASE USER")+" · "+role.toUpperCase()).toUpperCase();
   document.querySelector(".shell").classList.remove("auth-locked");
@@ -171,10 +172,48 @@ $("loginForm").onsubmit=async e=>{
   }catch(err){setLoginStatus(err.message||"Anmeldung fehlgeschlagen.",true);}
   finally{btn.disabled=false;btn.textContent="SICHER ANMELDEN ↗";}
 };
-$("logoutButton").onclick=async()=>{
-  try{if(supabaseSession?.access_token)await supabaseRequest("/auth/v1/logout",{method:"POST",headers:{Authorization:"Bearer "+supabaseSession.access_token}});}catch(_){}
-  supabaseSession=null;currentProfile=null;localStorage.removeItem("rr_supabase_session");location.reload();
-};
+let idleMonitorInterval=null,idleLastActivityAt=0,idleActivityHandler=null,idleLogoutStarted=false;
+const IDLE_WARNING_MS=30*60*1000,IDLE_LOGOUT_MS=60*60*1000;
+function recordStudioActivity(){
+ if(!supabaseSession?.access_token||idleLogoutStarted)return;
+ idleLastActivityAt=Date.now();
+ const prompt=$("idlePrompt");if(prompt)prompt.hidden=true;
+}
+function startIdleMonitor(){
+ stopIdleMonitor();
+ if(!supabaseSession?.access_token)return;
+ idleLastActivityAt=Date.now();idleLogoutStarted=false;
+ const prompt=$("idlePrompt");if(prompt)prompt.hidden=true;
+ idleActivityHandler=()=>recordStudioActivity();
+ ["keydown","mousedown","mousemove","click","wheel","touchstart"].forEach(type=>window.addEventListener(type,idleActivityHandler,{passive:true}));
+ idleMonitorInterval=setInterval(()=>{
+  if(!supabaseSession?.access_token||idleLogoutStarted)return;
+  const idleFor=Date.now()-idleLastActivityAt;
+  if(idleFor>=IDLE_LOGOUT_MS){
+   idleLogoutStarted=true;
+   performStudioLogout();
+   return;
+  }
+  if(idleFor>=IDLE_WARNING_MS){
+   const dialog=$("idlePrompt");if(dialog)dialog.hidden=false;
+  }
+ },1000);
+}
+function stopIdleMonitor(){
+ if(idleMonitorInterval){clearInterval(idleMonitorInterval);idleMonitorInterval=null;}
+ if(idleActivityHandler){["keydown","mousedown","mousemove","click","wheel","touchstart"].forEach(type=>window.removeEventListener(type,idleActivityHandler));idleActivityHandler=null;}
+ const prompt=$("idlePrompt");if(prompt)prompt.hidden=true;
+}
+async function performStudioLogout(){
+ stopIdleMonitor();stopTeamMailPolling();
+ const token=supabaseSession?.access_token;
+ supabaseSession=null;currentProfile=null;localStorage.removeItem("rr_supabase_session");
+ try{if(token)await supabaseRequest("/auth/v1/logout",{method:"POST",headers:{Authorization:"Bearer "+token}});}catch(_){}
+ location.reload();
+}
+$("logoutButton").onclick=performStudioLogout;
+$("idleContinue")?.addEventListener("click",recordStudioActivity);
+$("idleLogout")?.addEventListener("click",performStudioLogout);
 async function restoreSupabaseSession(){
   const raw=localStorage.getItem("rr_supabase_session");if(!raw)return;
   try{
@@ -1984,6 +2023,169 @@ $("teamInviteForm")?.addEventListener("submit",async e=>{
  finally{button.disabled=false;}
 });
 $("teamRefresh")?.addEventListener("click",loadTeamDesk);
+
+// ---- Supabase-backed internal team mail (shared between desktop PCs) ----
+let teamMailRows=[],teamMailProfiles=[],teamMailFolder="inbox",selectedTeamMailId=null,teamMailPollTimer=null,teamMailLoading=false,teamMailSearchTerm="";
+function stopTeamMailPolling(){if(teamMailPollTimer){clearInterval(teamMailPollTimer);teamMailPollTimer=null;}}
+function teamMailStatus(message,bad=false){const el=$("teamMailStatus");if(el){el.textContent=message;el.classList.toggle("error",bad);}}
+function teamMailProfile(id){return teamMailProfiles.find(p=>p.id===id)||null;}
+function teamMailProfileName(id){
+ const p=teamMailProfile(id);
+ if(p?.display_name)return p.display_name;
+ if(p?.email)return p.email;
+ if(id===supabaseSession?.user?.id)return supabaseSession?.user?.email||"Mein Konto";
+ return "Teammitglied";
+}
+function teamMailProfileEmail(id){
+ const p=teamMailProfile(id);
+ if(p?.email)return p.email;
+ if(id===supabaseSession?.user?.id)return currentProfile?.email||supabaseSession?.user?.email||"";
+ return "";
+}
+function teamMailInitials(id){
+ const name=teamMailProfileName(id),parts=name.split(/[\s._-]+/).filter(Boolean);
+ return (parts.length>1?parts[0][0]+parts[1][0]:name.slice(0,2)).toUpperCase();
+}
+function teamMailDate(value){
+ const date=new Date(value);
+ return Number.isNaN(date.getTime())?"":date.toLocaleString("de-DE",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
+}
+function teamMailRowsForFolder(){
+ const uid=supabaseSession?.user?.id||"";
+ let rows=teamMailRows.filter(m=>{
+  if(teamMailFolder==="sent")return m.sender_id===uid;
+  if(teamMailFolder==="all")return m.sender_id===uid||m.recipient_id===uid||m.recipient_id===null;
+  return m.sender_id!==uid&&(m.recipient_id===uid||m.recipient_id===null);
+ });
+ const term=teamMailSearchTerm.trim().toLowerCase();
+ if(term)rows=rows.filter(m=>{
+  const sender=teamMailProfileName(m.sender_id)+" "+teamMailProfileEmail(m.sender_id);
+  const target=m.recipient_id?teamMailProfileName(m.recipient_id)+" "+teamMailProfileEmail(m.recipient_id):"alle teammitglieder";
+  return [m.subject,m.body,sender,target].join(" ").toLowerCase().includes(term);
+ });
+ return rows;
+}
+function renderTeamMail(){
+ const uid=supabaseSession?.user?.id||"",list=$("teamMailList"),detail=$("teamMailDetail");
+ if(!list||!detail)return;
+ const currentEmail=currentProfile?.email||supabaseSession?.user?.email||"E-Mail-Adresse nicht hinterlegt";
+ $("teamMailAccount").textContent=currentEmail;
+ $("teamMailFrom").value=currentEmail;
+ const recipient=$("teamMailRecipient");
+ if(recipient){
+  const current=recipient.value||"all";
+  recipient.innerHTML='<option value="all">Alle Teammitglieder · Team-Verteiler</option>'+teamMailProfiles.filter(p=>p.id!==uid).map(p=>'<option value="'+esc(p.id)+'">'+esc(p.display_name||p.email||"Teammitglied")+' <'+esc(p.email||"E-Mail nicht hinterlegt")+'></option>').join("");
+  recipient.value=[...recipient.options].some(o=>o.value===current)?current:"all";
+ }
+ const unreadCount=teamMailRows.filter(m=>m.sender_id!==uid&&m.recipient_id===uid&&!m.read_at).length;
+ $("teamMailUnreadCount").textContent=String(unreadCount);
+ $("teamMailInboxButton")?.classList.toggle("active",teamMailFolder==="inbox");
+ $("teamMailSentButton")?.classList.toggle("active",teamMailFolder==="sent");
+ $("teamMailAllButton")?.classList.toggle("active",teamMailFolder==="all");
+ const folderTitles={inbox:["DEIN POSTFACH","Posteingang"],sent:["DEINE AUSGÄNGE","Gesendet"],all:["ALLE NACHRICHTEN","Alle E-Mails"]};
+ $("teamMailFolderEyebrow").textContent=folderTitles[teamMailFolder][0];
+ $("teamMailFolderTitle").textContent=folderTitles[teamMailFolder][1];
+ const rows=teamMailRowsForFolder();
+ $("teamMailCount").textContent=rows.length+" E-MAIL"+(rows.length===1?"":"S");
+ list.innerHTML=rows.length?rows.map(m=>{
+  const incoming=m.sender_id!==uid;
+  const personId=incoming?m.sender_id:m.recipient_id;
+  const name=incoming?teamMailProfileName(m.sender_id):(m.recipient_id?teamMailProfileName(m.recipient_id):"Alle Teammitglieder");
+  const email=incoming?teamMailProfileEmail(m.sender_id):(m.recipient_id?teamMailProfileEmail(m.recipient_id):"Team-Verteiler");
+  const unread=incoming&&m.recipient_id===uid&&!m.read_at;
+  const active=m.id===selectedTeamMailId?" selected":"";
+  const label=incoming?"Von: ":"An: ";
+  return '<button type="button" class="team-mail-row'+active+(unread?" unread":"")+'" data-team-mail-id="'+esc(m.id)+'"><span class="team-mail-avatar">'+esc(incoming?teamMailInitials(m.sender_id):"↗")+'</span><span class="team-mail-row-content"><span class="team-mail-row-top"><strong>'+esc(name)+'</strong><time>'+esc(teamMailDate(m.created_at))+'</time></span><small class="team-mail-address">'+label+esc(email||"Keine E-Mail hinterlegt")+'</small><b class="team-mail-row-subject">'+(unread?'<i></i>':"")+esc(m.subject)+'</b><span class="team-mail-row-preview">'+esc(String(m.body||"").replace(/\s+/g," ").slice(0,115))+'</span></span></button>';
+ }).join(""):'<div class="team-mail-empty-list"><span>✉</span><strong>'+(teamMailSearchTerm?"Keine passenden E-Mails gefunden":"Hier ist es noch ruhig")+'</strong><small>'+(teamMailSearchTerm?"Passe deinen Suchbegriff an.":"In diesem Ordner liegen aktuell keine E-Mails.")+'</small></div>';
+ list.querySelectorAll("[data-team-mail-id]").forEach(button=>button.addEventListener("click",()=>openTeamMailMessage(button.dataset.teamMailId)));
+ const selected=teamMailRows.find(m=>m.id===selectedTeamMailId&&rows.some(r=>r.id===m.id));
+ if(!selected){
+  selectedTeamMailId=null;
+  detail.innerHTML='<div class="team-mail-empty-state"><span>✉</span><strong>Keine E-Mail ausgewählt</strong><small>Wähle links eine Nachricht aus, um sie zu lesen.</small></div>';
+  return;
+ }
+ const senderName=teamMailProfileName(selected.sender_id),senderEmail=teamMailProfileEmail(selected.sender_id);
+ const recipientName=selected.recipient_id?teamMailProfileName(selected.recipient_id):"Alle Teammitglieder";
+ const recipientEmail=selected.recipient_id?teamMailProfileEmail(selected.recipient_id):"Team-Verteiler";
+ const canReply=selected.sender_id!==uid||!!selected.recipient_id;
+ detail.innerHTML='<div class="team-mail-reader-toolbar"><span>MESSAGE / '+esc(teamMailDate(selected.created_at))+'</span><button type="button" id="teamMailReply" '+(canReply?"":"disabled")+' title="Antworten">↶ ANTWORTEN</button></div><div class="team-mail-reader-content"><div class="team-mail-subject">'+esc(selected.subject)+'</div><div class="team-mail-sender"><span class="team-mail-avatar large">'+esc(teamMailInitials(selected.sender_id))+'</span><div class="team-mail-sender-info"><strong>'+esc(senderName)+'</strong><a>'+esc(senderEmail||"Keine E-Mail-Adresse hinterlegt")+'</a></div><time>'+esc(teamMailDate(selected.created_at))+'</time></div><div class="team-mail-address-lines"><div><b>VON</b><span>'+esc(senderName)+' &lt;'+esc(senderEmail||"keine E-Mail-Adresse hinterlegt")+'&gt;</span></div><div><b>AN</b><span>'+esc(recipientName)+(selected.recipient_id?" &lt;"+esc(recipientEmail||"keine E-Mail-Adresse hinterlegt")+">":" · "+esc(recipientEmail))+'</span></div></div><div class="team-mail-body">'+esc(selected.body)+'</div></div>';
+ $("teamMailReply")?.addEventListener("click",()=>startTeamMailReply(selected));
+}
+function openTeamMailComposer(recipientId=null,subject=""){
+ const modal=$("teamMailComposeModal");if(!modal)return;
+ $("teamMailForm").reset();
+ $("teamMailFrom").value=currentProfile?.email||supabaseSession?.user?.email||"E-Mail-Adresse nicht hinterlegt";
+ $("teamMailRecipient").value=recipientId||"all";
+ $("teamMailSubject").value=subject;
+ modal.hidden=false;
+ $("teamMailSubject").focus();
+}
+function closeTeamMailComposer(){
+ const modal=$("teamMailComposeModal");if(modal)modal.hidden=true;
+}
+function startTeamMailReply(message){
+ const uid=supabaseSession?.user?.id;
+ const target=message.sender_id===uid?message.recipient_id:message.sender_id;
+ if(!target){teamMailStatus("Auf eine Team-Rundmail kann nicht direkt geantwortet werden. Bitte Empfänger auswählen.");return;}
+ const prefix=/^re:\s*/i.test(message.subject)?"":"Re: ";
+ openTeamMailComposer(target,prefix+message.subject);
+ $("teamMailBody").value="\n\n--- Ursprüngliche Nachricht ---\n"+message.body;
+ $("teamMailBody").focus();
+}
+async function loadTeamMail(silent=false){
+ if(teamMailLoading||!supabaseSession?.access_token)return;
+ teamMailLoading=true;
+ try{
+  const token=supabaseSession.access_token,uid=supabaseSession.user.id;
+  const [profiles,messages]=await Promise.all([
+   supabaseRequest("/rest/v1/profiles?select=id,email,display_name,role&order=display_name.asc",{headers:{Authorization:"Bearer "+token}}),
+   supabaseRequest("/rest/v1/team_messages?select=id,sender_id,recipient_id,subject,body,created_at,read_at&or=(sender_id.eq."+encodeURIComponent(uid)+",recipient_id.eq."+encodeURIComponent(uid)+",recipient_id.is.null)&order=created_at.desc&limit=100",{headers:{Authorization:"Bearer "+token}})
+  ]);
+  teamMailProfiles=Array.isArray(profiles)?profiles:[];
+  teamMailRows=Array.isArray(messages)?messages:[];
+  if(!teamMailRows.some(m=>m.id===selectedTeamMailId))selectedTeamMailId=null;
+  renderTeamMail();
+  if(!silent)teamMailStatus("POSTFACH SYNCHRONISIERT · "+teamMailRows.length+" E-MAILS");
+  if(!teamMailPollTimer)teamMailPollTimer=setInterval(()=>{if(document.getElementById("teammail")?.classList.contains("active"))loadTeamMail(true);},15000);
+ }catch(error){
+  if(!silent)teamMailStatus("POSTFACH NICHT VERFÜGBAR · "+error.message+" · Bitte team-mail-migration.sql in Supabase ausführen.",true);
+  $("teamMailList").innerHTML='<div class="team-mail-empty-list"><strong>Postfach konnte nicht geladen werden</strong><small>'+esc(error.message)+'</small></div>';
+ }finally{teamMailLoading=false;}
+}
+async function openTeamMailMessage(id){
+ const message=teamMailRows.find(m=>m.id===id);if(!message)return;
+ selectedTeamMailId=id;renderTeamMail();
+ const uid=supabaseSession?.user?.id;
+ if(message.recipient_id===uid&&!message.read_at){
+  try{
+   await supabaseRequest("/rest/v1/rpc/mark_team_message_read",{method:"POST",headers:{Authorization:"Bearer "+supabaseSession.access_token},body:JSON.stringify({p_message_id:id})});
+   message.read_at=new Date().toISOString();
+   renderTeamMail();
+  }catch(error){teamMailStatus("E-MAIL GEÖFFNET · LESSTATUS KONNTE NICHT GESPEICHERT WERDEN",true);}
+ }
+}
+$("teamMailForm")?.addEventListener("submit",async event=>{
+ event.preventDefault();
+ if(!supabaseSession?.access_token){teamMailStatus("BITTE ERNEUT ANMELDEN",true);return;}
+ const subject=$("teamMailSubject").value.trim(),body=$("teamMailBody").value.trim(),choice=$("teamMailRecipient").value;
+ if(!subject||!body){teamMailStatus("BETREFF UND NACHRICHT SIND ERFORDERLICH",true);return;}
+ const button=$("teamMailSend");button.disabled=true;teamMailStatus("E-MAIL WIRD GESENDET …");
+ try{
+  await supabaseRequest("/rest/v1/team_messages",{method:"POST",headers:{Authorization:"Bearer "+supabaseSession.access_token,Prefer:"return=minimal"},body:JSON.stringify({sender_id:supabaseSession.user.id,recipient_id:choice==="all"?null:choice,subject,body})});
+  closeTeamMailComposer();teamMailStatus("E-MAIL ERFOLGREICH GESENDET");
+  await loadTeamMail(true);
+ }catch(error){teamMailStatus("SENDEN FEHLGESCHLAGEN · "+error.message,true);}
+ finally{button.disabled=false;}
+});
+$("teamMailInboxButton")?.addEventListener("click",()=>{teamMailFolder="inbox";selectedTeamMailId=null;renderTeamMail();});
+$("teamMailSentButton")?.addEventListener("click",()=>{teamMailFolder="sent";selectedTeamMailId=null;renderTeamMail();});
+$("teamMailAllButton")?.addEventListener("click",()=>{teamMailFolder="all";selectedTeamMailId=null;renderTeamMail();});
+$("teamMailSearch")?.addEventListener("input",event=>{teamMailSearchTerm=event.target.value;renderTeamMail();});
+$("teamMailComposeOpen")?.addEventListener("click",()=>openTeamMailComposer());
+$("teamMailComposeClose")?.addEventListener("click",closeTeamMailComposer);
+$("teamMailComposeCancel")?.addEventListener("click",closeTeamMailComposer);
+$("teamMailComposeModal")?.addEventListener("click",event=>{if(event.target.id==="teamMailComposeModal")closeTeamMailComposer();});
+$("teamMailRefresh")?.addEventListener("click",()=>loadTeamMail());
 function analyticsMetric(label,value){return '<div class="analytics-metric"><small>'+esc(label)+'</small><strong>'+esc(value===undefined||value===null?"—":String(value))+'</strong></div>';}
 function analyticsRows(rows,formatter){
  return rows.length?rows.map((row,i)=>'<div class="item"><strong>'+esc(formatter(row,i).title)+'</strong><small>'+esc(formatter(row,i).meta||"")+'</small></div>').join(""):'<div class="empty">Noch keine Daten verfügbar.</div>';
