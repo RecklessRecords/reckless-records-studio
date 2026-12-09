@@ -1091,8 +1091,13 @@ function renderArticleLivePreview(){
  const desc=$("articleSeoDescription")?.value.trim()||excerpt;
  const imageWrap=$("articleImagePreviewWrap"),image=$("articleImagePreview");
  const cover=imageWrap&&!imageWrap.hidden&&image?.src?'<img class="article-live-cover" src="'+image.src+'" alt="'+esc(image.alt||title)+'">':"";
- const gallery=articleGalleryObjectUrls.map((url,i)=>'<img src="'+url+'" alt="'+esc(articleGalleryNewFiles[i]?.name||"Galeriebild")+'">').join("");
- host.innerHTML='<div class="detail-label">LIVE-VORSCHAU · '+esc($("articleStatus")?.value||"Entwurf").toUpperCase()+'</div><div class="article-live-seo"><b>SEO TITLE</b> '+esc(seo)+'<small>'+esc(desc)+'</small></div><article>'+cover+'<h3>'+esc(title)+'</h3><p class="article-live-excerpt">'+esc(excerpt)+'</p><pre>'+esc(body)+'</pre><div class="article-live-gallery">'+gallery+'</div></article>';
+ const savedGallery=articleGalleryItems.map((item,i)=>'<img data-article-live-saved="'+i+'" alt="'+esc(item.file_name||"Galeriebild")+'">').join("");
+ const freshGallery=articleGalleryObjectUrls.map((url,i)=>'<img src="'+url+'" alt="'+esc(articleGalleryNewFiles[i]?.name||"Galeriebild")+'">').join("");
+ host.innerHTML='<div class="detail-label">LIVE-VORSCHAU · '+esc($("articleStatus")?.value||"Entwurf").toUpperCase()+'</div><div class="article-live-seo"><b>SEO TITLE</b> '+esc(seo)+'<small>'+esc(desc)+'</small></div><article>'+cover+'<h3>'+esc(title)+'</h3><p class="article-live-excerpt">'+esc(excerpt)+'</p><pre>'+esc(body)+'</pre><div class="article-live-gallery">'+savedGallery+freshGallery+'</div></article>';
+ articleGalleryItems.forEach(async(item,i)=>{
+  if(!item.object_path)return;
+  try{const url=await signedJingleUrl(item.object_path);const img=host.querySelector('[data-article-live-saved="'+i+'"]');if(img){img.src=url;img.onclick=()=>openMediaPreview(url,item.file_name||"Galeriebild");}}catch{}
+ });
 }
 async function setArticleImagePreview(asset){
  const wrap=$("articleImagePreviewWrap"),img=$("articleImagePreview");
