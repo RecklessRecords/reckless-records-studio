@@ -58,6 +58,7 @@ function safeInventory(items: unknown, limit: number, label: string) {
       duration_min: Math.max(1, Math.min(20, Math.round(Number(item.duration_min) || 4))),
       kind: cleanText(item.kind ?? label, 40),
       client: cleanText(item.client, 120),
+      media_asset_id: cleanText(item.media_asset_id ?? item.mediaId, 180),
     };
   }).filter((item) => item.id);
 }
@@ -188,6 +189,7 @@ Deno.serve(async (req: Request) => {
   const jingleIds = new Set(jingles.map((x) => x.id));
   const advertIds = new Set(advertisements.map((x) => x.id));
   const campaignIds = new Set(campaigns.map((x) => x.id));
+  const campaignMediaAssetIds = new Set(campaigns.map((x) => x.media_asset_id).filter(Boolean));
   const normalized: Record<string, unknown>[] = [];
   for (const rawBlock of plan.blocks) {
     const kind = cleanText(rawBlock.kind, 30);
@@ -202,7 +204,7 @@ Deno.serve(async (req: Request) => {
     if (kind === "song" && (!trackId || !trackIds.has(trackId))) return fail("Der AI Sendeplan referenziert einen Song, der nicht in deiner Musikbibliothek existiert.", 422);
     if (kind !== "song" && trackId) return fail("Ein Nicht-Musikblock enthält eine ungültige Track-Zuordnung.", 422);
     if (kind === "jingle" && mediaAssetId && !jingleIds.has(mediaAssetId)) return fail("Ein Jingle referenziert eine unbekannte Audio-Datei.", 422);
-    if (kind === "advertisement" && mediaAssetId && !advertIds.has(mediaAssetId)) return fail("Ein Werbeblock referenziert eine unbekannte Audio-Datei.", 422);
+    if (kind === "advertisement" && mediaAssetId && !advertIds.has(mediaAssetId) && !campaignMediaAssetIds.has(mediaAssetId)) return fail("Ein Werbeblock referenziert eine unbekannte Audio-Datei.", 422);
     if (campaignId && !campaignIds.has(campaignId)) return fail("Ein Werbeblock referenziert eine unbekannte Werbekampagne.", 422);
     normalized.push({
       kind,
