@@ -10,7 +10,7 @@ Die Zeit gilt pro Rechner/Sitzung; Aktivität an einem anderen Rechner verlänge
 2. **SQL Editor -> New query** öffnen.
 3. Den vollständigen Inhalt von [supabase/team-mail-migration.sql](supabase/team-mail-migration.sql) einfügen und ausführen.
 4. App auf den beteiligten Rechnern aktualisieren und mit persönlichen Teamkonten anmelden.
-5. Über **Team-Mail** Nachrichten an ein Teammitglied oder an alle angemeldeten Teamkonten senden.
+5. Über **Team-Mail** Nachrichten im E-Mail-Layout verfassen, im Posteingang lesen, beantworten oder an einzelne Teammitglieder bzw. den Team-Verteiler senden. Die App zeigt die im Profil hinterlegten E-Mail-Adressen als Absender und Empfänger an.
 
 Die Nachrichten liegen in public.team_messages; Row Level Security begrenzt den Zugriff auf Absender, Empfänger und Team-Broadcasts. Das Postfach fragt neue Nachrichten alle 15 Sekunden ab, solange der Team-Mail-Bereich geöffnet ist. Nachrichten können bis zu 10.000 Zeichen und Betreffzeilen bis zu 160 Zeichen enthalten.
 
