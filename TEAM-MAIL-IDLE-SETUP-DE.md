@@ -1,7 +1,7 @@
 # Team-Mail und Inaktivitätsabmeldung
 
 ## Inaktivitätsabmeldung
-Nach erfolgreicher Anmeldung startet pro Desktop-Sitzung ein Aktivitäts-Timer. Nach 30 Minuten ohne Tastatur-, Klick-, Mausrad- oder Touch-Eingabe erscheint eine Sicherheitsabfrage. Jede weitere Benutzerinteraktion bzw. die Bestätigung „Ja, weiterarbeiten“ setzt den Timer zurück. Ohne Aktivität meldet die App nach insgesamt 60 Minuten Inaktivität ab und verwirft die lokal gespeicherte Supabase-Sitzung.
+Nach erfolgreicher Anmeldung startet pro Desktop-Sitzung ein Aktivitäts-Timer. Nach 30 Minuten ohne Tastatur-, Mausbewegungs-, Klick-, Mausrad- oder Touch-Eingabe erscheint eine Sicherheitsabfrage. Jede weitere Benutzerinteraktion bzw. die Bestätigung „Ja, weiterarbeiten“ setzt den Timer zurück. Ohne Aktivität meldet die App nach insgesamt 60 Minuten Inaktivität ab und verwirft die lokal gespeicherte Supabase-Sitzung.
 
 Die Zeit gilt pro Rechner/Sitzung; Aktivität an einem anderen Rechner verlängert die lokale Sitzung nicht.
 
