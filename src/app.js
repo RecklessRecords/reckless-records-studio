@@ -446,7 +446,7 @@ function renderPromos(){
  }).join(""):'<div class="empty">Noch keine Kampagnen geplant.</div>';
  document.querySelectorAll("[data-copy-promo]").forEach(b=>b.onclick=()=>navigator.clipboard?.writeText(promos[Number(b.dataset.copyPromo)].text));
  document.querySelectorAll("[data-delete-promo]").forEach(b=>b.onclick=()=>{promos.splice(Number(b.dataset.deletePromo),1);write("rr_promos",promos);renderPromos();});
- document.querySelectorAll("[data-promo-status]").forEach(b=>b.onclick=()=>{const p=promos[Number(b.dataset.promoStatus)],states=["Entwurf","Freigegeben","Veröffentlicht"];p.status=states[(states.indexOf(p.status||"Entwurf")+1)%states.length];write("rr_promos",promos);renderPromos();});
+ document.querySelectorAll("[data-promo-status]").forEach(b=>b.onclick=()=>{const p=promos[Number(b.dataset.promoStatus)],states=["Entwurf","Freigegeben","Geplant"];p.status=states[(states.indexOf(p.status||"Entwurf")+1)%states.length];write("rr_promos",promos);renderPromos();});
  document.querySelectorAll("[data-promo-thumb]").forEach(async img=>{const p=promos[Number(img.dataset.promoThumb)];if(p?.imagePath){try{const url=await signedJingleUrl(p.imagePath);img.src=url;img.onclick=()=>openMediaPreview(url,p.imageName||p.name);}catch{img.alt="Kampagnenbild nicht verfügbar";}}});
  renderPromoImageOptions();
 }
@@ -1172,6 +1172,7 @@ window.studioInfo?.getVersion?.().then(version=>{const el=$("appVersion");if(el)
 const rrRead=(key,fallback=[])=>{try{return JSON.parse(localStorage.getItem(key)||JSON.stringify(fallback));}catch{return fallback;}};
 const rrWrite=(key,value)=>localStorage.setItem(key,JSON.stringify(value));
 let rrTracks=rrRead("rr_music"),rrQueue=rrRead("rr_music_queue"),rrHistory=rrRead("rr_play_history"),rrCues=rrRead("rr_cues"),rrHotkeys=rrRead("rr_hotkeys"),rrAds=rrRead("rr_ad_campaigns");
+rrAds=rrAds.map(campaign=>campaign.id?campaign:{...campaign,id:crypto.randomUUID()});rrWrite("rr_ad_campaigns",rrAds);
 const rrAudio=$("studioAudio");
 const rrDeckB=$("studioAudioB");let rrActiveAudio=rrAudio,rrPreparedDeck=null,rrPreparedTrack=null,rrCrossfadeTimer=null;let rrTransitionSeconds=Math.max(0,Math.min(10,Number(rrRead("rr_transition_seconds",2))));let rrFadeTimer=null;let rrAudioUrls=new Map(),rrQueueIndex=0,rrCountdownTimer=null,rrCountdownEnd=0,rrLastTrackIds=[];
 let rrAutoDjEnabled=false,rrAutoDjEmergencyOverride=false,rrAutoDjScheduleGuard=rrRead("rr_auto_dj_schedule_guard",false)===true,rrAutoDjAutoBreaks=rrRead("rr_auto_dj_auto_breaks",true)!==false,rrAutoDjAvoidRepeats=Math.max(0,Math.min(20,Number(rrRead("rr_auto_dj_avoid_repeats",5))||0));
