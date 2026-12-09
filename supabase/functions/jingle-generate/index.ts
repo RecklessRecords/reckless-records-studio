@@ -123,7 +123,7 @@ Deno.serve(async (req: Request) => {
           voice_settings: voiceProfiles[voiceProfile],
         }),
         signal: AbortSignal.timeout(120_000),
-      },
+      }),
       fetch(
         "https://api.elevenlabs.io/v1/music?output_format=mp3_48000_192",
         {
