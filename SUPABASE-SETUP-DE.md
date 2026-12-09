@@ -10,18 +10,18 @@ Project URL: `https://ydlckcxfrvvbmaoqpnmn.supabase.co`
 4. Unter **Authentication → Providers → Email** die E-Mail-Anmeldung aktivieren.
 5. Unter **Authentication → URL Configuration** später die Redirect-URLs der Desktop-App ergänzen, sobald der OAuth-/Deep-Link-Flow eingerichtet ist.
 
-## 2. Erstes Konto zum Owner machen
+## 2. Erstes Konto zum Management machen
 1. Unter **Authentication → Users** das eigene Konto anlegen (oder nach Freigabe über den Studio-Login registrieren).
 2. Die E-Mail-Adresse notieren.
 3. Im SQL Editor ausführen und die Beispieladresse ersetzen:
 
 ```sql
 update public.profiles
-set role = 'owner'
+set role = 'management'
 where email = 'DEINE-EMAIL@example.com';
 ```
 
-Neue Konten erhalten absichtlich zunächst die Rolle `viewer`. So bekommt niemand automatisch Administratorrechte.
+Neue Konten erhalten absichtlich zunächst die Rolle `besucher`. So bekommt niemand automatisch Administratorrechte.
 
 ## 3. Schlüssel
 - Project URL und `sb_publishable_...` gehören in die lokale App-Konfiguration bzw. in Build-Konfiguration. Der Publishable Key ist kein Admin-Geheimnis.

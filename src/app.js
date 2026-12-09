@@ -25,7 +25,7 @@ const SUPABASE_URL = "https://ydlckcxfrvvbmaoqpnmn.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable__A5G-8CFem0l-rs-zuzZmw_y1P_U1U_";
 let supabaseSession = null;
 let currentProfile = null;
-const studioRoleLabels={owner:"Management",admin:"Admin",editor:"Editor",dj:"DJ",viewer:"Nur lesen"};
+const studioRoleLabels={management:"Management",admin:"Admin",technik:"Technik",redaktion:"Redaktion",dj:"DJ",besucher:"Besucher",owner:"Management",editor:"Redaktion",viewer:"Besucher"};
 const studioRoleLabel=role=>studioRoleLabels[String(role||"viewer").toLowerCase()]||String(role||"viewer");
 // Legacy publishing bridge is intentionally disabled during the Supabase migration.
 const base44 = null;
@@ -241,7 +241,7 @@ async function completeMandatoryMfa(session){
  $("loginPassword").value="";
  pendingMfaFactorId=null;pendingMfaChallengeId=null;
  loadCloudTracks();syncCloudShows();
- setLoginStatus("MIT AUTHENTICATOR GESCHÜTZT · AAL2 · ROLLE: "+String(profile.role||"viewer").toUpperCase());
+ setLoginStatus("MIT AUTHENTICATOR GESCHÜTZT · AAL2 · ROLLE: "+studioRoleLabel(profile.role||"besucher").toUpperCase());
 }
 async function cancelMandatoryMfa(){
  const token=supabaseSession?.access_token;
@@ -388,7 +388,7 @@ function renderFinance(){
 }
 async function loadFinance(){
  if(!supabaseSession?.access_token){$("financeRows").innerHTML='<tr><td colspan="8">Bitte anmelden.</td></tr>';return;}
- if(!["owner","admin"].includes(currentProfile?.role)){ $("financeRows").innerHTML='<tr><td colspan="8">ZUGRIFF VERWEIGERT · NUR MANAGEMENT / ADMIN</td></tr>';return;}
+ if(!["management","admin","owner"].includes(currentProfile?.role)){ $("financeRows").innerHTML='<tr><td colspan="8">ZUGRIFF VERWEIGERT · NUR MANAGEMENT / ADMIN</td></tr>';return;}
  $("financeRows").innerHTML='<tr><td colspan="8">PRIVATE FINANZDATEN WERDEN GELADEN …</td></tr>';
  try{financeEntries=await supabaseRequest("/rest/v1/finance_entries?select=*&order=entry_date.desc,created_at.desc",{headers:{Authorization:"Bearer "+supabaseSession.access_token}});renderFinance();renderFinanceTemplates();}
  catch(e){$("financeRows").innerHTML='<tr><td colspan="8">FINANCE-TABELLE FEHLT ODER ZUGRIFF VERWEIGERT · '+esc(e.message)+'</td></tr>';}
@@ -2107,7 +2107,7 @@ $("adForm")?.addEventListener("submit",e=>{
  const status=$("adFormStatus");if(status)status.textContent=media?"KAMPAGNE MIT SPOT-AUDIO GESPEICHERT":"KAMPAGNE GESPEICHERT · SPOT-AUDIO KANN NACHVERKNÜPFT WERDEN";
 });
 async function loadTeamDesk(){
- const me=currentProfile||{},role=me.role||"viewer",canInvite=["owner","admin"].includes(role);
+ const me=currentProfile||{},role=me.role||"besucher",canInvite=["management","admin","owner"].includes(role);
  $("teamMe").textContent=(me.email||"Konto")+" · Rolle: "+role;
  const form=$("teamInviteForm");if(form)form.hidden=!canInvite;
  const token=supabaseSession?.access_token;
@@ -2120,8 +2120,8 @@ async function loadTeamDesk(){
 }
 $("teamInviteForm")?.addEventListener("submit",async e=>{
  e.preventDefault();
- const role=currentProfile?.role||"viewer";
- if(!["owner","admin"].includes(role)){$("teamInviteStatus").textContent="KEINE BERECHTIGUNG · NUR OWNER / ADMIN";return;}
+ const role=currentProfile?.role||"besucher";
+ if(!["management","admin","owner"].includes(role)){$("teamInviteStatus").textContent="KEINE BERECHTIGUNG · NUR MANAGEMENT / ADMIN";return;}
  const button=$("teamInviteSubmit");button.disabled=true;$("teamInviteStatus").textContent="EINLADUNG WIRD SERVERSEITIG ERSTELLT …";
  try{
   const response=await fetch(SUPABASE_URL+"/functions/v1/create-team-invite",{method:"POST",headers:{...rrAuthHeaders(),"Content-Type":"application/json"},body:JSON.stringify({email:$("teamInviteEmail").value.trim(),displayName:$("teamInviteName").value.trim(),role:$("teamInviteRole").value})});

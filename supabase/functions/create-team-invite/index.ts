@@ -33,7 +33,7 @@ Deno.serve(async (req: Request) => {
 
   const { data: callerProfile, error: roleError } = await callerClient
     .from("profiles").select("role").eq("id", caller.id).single();
-  if (roleError || !callerProfile || !["owner", "admin"].includes(callerProfile.role)) {
+  if (roleError || !callerProfile || !["management", "admin"].includes(callerProfile.role)) {
     return fail("Only an owner or admin can invite team members.", 403);
   }
 
@@ -48,10 +48,10 @@ Deno.serve(async (req: Request) => {
 
   const email = String(body.email || "").trim().toLowerCase();
   const displayName = String(body.displayName || "").trim().slice(0, 80);
-  const role = String(body.role || "viewer").trim().toLowerCase();
+  const role = String(body.role || "besucher").trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return fail("Please enter a valid email address.", 400);
   if (!displayName) return fail("Display name is required.", 400);
-  if (!["dj", "editor", "viewer"].includes(role)) return fail("Role must be DJ, editor, or viewer. Owner/admin cannot be assigned here.", 400);
+  if (!["technik", "redaktion", "dj", "besucher"].includes(role)) return fail("Role must be Technik, Redaktion, DJ, or Besucher. Management/Admin cannot be assigned here.", 400);
 
   const admin = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
