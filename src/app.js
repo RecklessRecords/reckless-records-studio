@@ -168,7 +168,7 @@ async function mfaRequest(path,options={}){
 }
 function renderMfaPanel(mode,details={}){
  const gate=$("mfaGate");if(!gate)return;
- gate.hidden=false;
+ gate.hidden=false;$("loginForm").hidden=true;const updatePanel=document.querySelector(".login-update-panel");if(updatePanel)updatePanel.hidden=true;
  const isEnroll=mode==="enroll";
  const qr=details.qr||"";
  const secret=details.secret||"";
@@ -245,7 +245,7 @@ async function cancelMandatoryMfa(){
  const token=supabaseSession?.access_token;
  supabaseSession=null;currentProfile=null;pendingMfaFactorId=null;pendingMfaChallengeId=null;
  localStorage.removeItem("rr_supabase_session");
- $("mfaGate").hidden=true;
+ $("mfaGate").hidden=true;$("loginForm").hidden=false;const updatePanel=document.querySelector(".login-update-panel");if(updatePanel)updatePanel.hidden=false;
  try{if(token)await supabaseRequest("/auth/v1/logout",{method:"POST",headers:{Authorization:"Bearer "+token}});}catch(_){}
  setLoginStatus("ANMELDUNG ABGEBROCHEN. AUTHENTICATOR IST ERFORDERLICH.");
 }
