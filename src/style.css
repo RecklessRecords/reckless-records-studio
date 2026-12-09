@@ -390,3 +390,12 @@ body.media-preview-open{overflow:hidden}
  .article-schedule-fields{grid-template-columns:1fr}
  .article-live-preview{padding:11px}
 }
+
+
+/* On-air missing media warnings */
+.safety-warnings{display:grid;gap:6px;margin:12px 0}
+.safety-warning-row{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:9px 11px;background:#1a1011;border:1px solid #633338;border-radius:4px}
+.safety-warning-row b{color:#ffb36b;font-size:10px;white-space:nowrap}
+.safety-warning-row span{color:#cfb7ad;font-size:10px;text-align:right}
+.media-tile-actions .mini{flex:1}
+@media(max-width:700px){.safety-warning-row{align-items:flex-start;flex-direction:column;gap:4px}.safety-warning-row span{text-align:left}}
