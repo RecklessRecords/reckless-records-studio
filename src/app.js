@@ -11,6 +11,9 @@ let studioMediaAssets=[];
 let studioMediaCategory="all";
 let studioMediaSearch="";
 let articleImageObjectUrl=null;
+let articleGalleryItems=[];
+let articleGalleryNewFiles=[];
+let articleGalleryObjectUrls=[];
 let mediaPreviewObjectUrl=null;
 function page(p){document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===p));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===p));render();if(p==="music"){renderMusic();loadCloudTracks();}if(p==="livedesk")renderLiveDesk();if(p==="adplanner")renderAds();if(p==="teamdesk")loadTeamDesk();if(p==="radiostats")loadRadioAnalytics();if(p==="station")refreshStation();if(p==="lautadmin")initLautAdmin();if(p==="production")renderProduction();if(p==="promo")renderPromos();if(p==="admin")loadAdminModule(activeAdminModule);if(p==="finance")loadFinance();if(p==="jingles"){renderBriefings();loadPrivateJingles();}if(p==="media")loadStudioMediaAssets();if(p==="articles")loadStudioMediaAssets({silent:true});if(p==="adplanner"){renderAds();loadCommercialAudioAssets();}if(p==="promo"){renderPromos();loadStudioMediaAssets({silent:true}).then(renderPromoImageOptions);}if(p==="automation"){renderAutomationDesk();loadEmergencyAudioAssets();}}
 document.querySelectorAll(".nav").forEach(b=>b.onclick=()=>page(b.dataset.page));
@@ -645,7 +648,7 @@ document.querySelectorAll("[data-laut-tab]").forEach(btn=>btn.addEventListener("
 function render(){
  $("showCount").textContent=shows.length;$("articleCount").textContent=articles.length;
  $("showList").innerHTML=shows.length?shows.slice().reverse().map((s,i)=>`<div class="item"><strong>${esc(s.title)}</strong><small>${esc(s.date)} · ${esc(s.time)} · ${esc(s.host||"Kein Moderator")} · ${esc(s.type)}</small><div class="item-actions"><button class="mini" onclick="deleteShow(${shows.length-1-i})">LÖSCHEN</button></div></div>`).join(""):'<div class="empty">Noch keine Shows geplant.</div>';
- $("articleList").innerHTML=articles.length?articles.slice().reverse().map((a,i)=>`<div class="item article-list-item">${a.imagePath?`<img class="article-list-thumb" data-article-thumb="${articles.length-1-i}" alt="${esc(a.imageName||a.title)}">`:""}<div class="article-list-copy"><strong>${esc(a.title)}</strong><small>${esc(a.category)} · ${esc(a.author||"Redaktion")} · ${new Date(a.saved).toLocaleString("de-DE")}</small></div><div class="item-actions"><button class="mini" onclick="editArticle(${articles.length-1-i})">BEARBEITEN</button><button class="mini" onclick="deleteArticle(${articles.length-1-i})">LÖSCHEN</button></div></div>`).join(""):'<div class="empty">Noch keine Artikel gespeichert.</div>';
+ $("articleList").innerHTML=articles.length?articles.slice().reverse().map((a,i)=>`<div class="item article-list-item">${a.imagePath?`<img class="article-list-thumb" data-article-thumb="${articles.length-1-i}" alt="${esc(a.imageName||a.title)}">`:""}<div class="article-list-copy"><strong>${esc(a.title)}</strong><small>${esc(a.category)} · ${esc(a.author||"Redaktion")} · ${esc(a.status||"Entwurf")}${a.publishAt?" · Geplant: "+esc(a.publishAt):""} · ${Number(a.gallery?.length||0)} Galeriebilder</small></div><div class="item-actions"><button class="mini" onclick="editArticle(${articles.length-1-i})">BEARBEITEN</button><button class="mini" onclick="deleteArticle(${articles.length-1-i})">LÖSCHEN</button></div></div>`).join(""):'<div class="empty">Noch keine Artikel gespeichert.</div>';
  renderArticleImageThumbs();
  $("publishItem").innerHTML=( $("publishType").value==="article"?articles.map((a,i)=>`<option value="${i}">${esc(a.title)}</option>`):shows.map((s,i)=>`<option value="${i}">${esc(s.title)}</option>`)).join("")||'<option value="">Keine Inhalte vorhanden</option>';
  $("activity").innerHTML=[...articles.map(a=>({name:"Artikel: "+a.title,date:a.saved})),...shows.map(s=>({name:"Show: "+s.title,date:s.saved}))].sort((a,b)=>b.date-a.date).slice(0,8).map(x=>`<div class="item"><strong>${esc(x.name)}</strong><small>${new Date(x.date).toLocaleString("de-DE")}</small></div>`).join("")||'<div class="empty">Noch keine Aktivitäten. Lege deine erste Show oder deinen ersten Artikel an.</div>';
@@ -653,7 +656,7 @@ function render(){
 }
 window.deleteShow=i=>{const item=shows[i];if(item?.id){const ids=JSON.parse(localStorage.getItem("rr_deleted_show_ids")||"[]");ids.push(item.id);localStorage.setItem("rr_deleted_show_ids",JSON.stringify([...new Set(ids)]));}shows.splice(i,1);write("rr_shows",shows);syncCloudShows(true);render()};
 window.deleteArticle=i=>{articles.splice(i,1);write("rr_articles",articles);render()};
-window.editArticle=i=>{const a=articles[i];if(!a)return;$("articleTitle").value=a.title;$("articleCategory").value=a.category;$("articleAuthor").value=a.author;$("articleExcerpt").value=a.excerpt;$("articleBody").value=a.body;$("articleImageAsset").value=a.imageId||"";$("articleImageFile").value="";if(a.imagePath)setArticleImagePreview({object_path:a.imagePath,file_name:a.imageName||a.title});else setArticleImagePreview(null);articles.splice(i,1);write("rr_articles",articles);render();window.scrollTo(0,0)};
+window.editArticle=i=>{const a=articles[i];if(!a)return;$("articleTitle").value=a.title;$("articleCategory").value=a.category;$("articleAuthor").value=a.author;$("articleExcerpt").value=a.excerpt;$("articleBody").value=a.body;$("articleImageAsset").value=a.imageId||"";$("articleImageFile").value="";$("articleSeoTitle").value=a.seoTitle||"";$("articleSeoDescription").value=a.seoDescription||"";$("articleStatus").value=a.status||"Entwurf";$("articlePublishAt").value=a.publishAt||"";articleGalleryItems=Array.isArray(a.gallery)?a.gallery.slice():[];articleGalleryNewFiles=[];articleGalleryObjectUrls.forEach(url=>URL.revokeObjectURL(url));articleGalleryObjectUrls=[];if(a.imagePath)setArticleImagePreview({object_path:a.imagePath,file_name:a.imageName||a.title});else setArticleImagePreview(null);renderArticleGalleryOptions();renderArticleGalleryPreview();articles.splice(i,1);write("rr_articles",articles);renderArticleLivePreview();render();window.scrollTo(0,0)};
 $("showForm").onsubmit=e=>{e.preventDefault();const block={title:$("showTitle").value,time:$("showTime").value,date:selectedDate,duration:Number($("showDuration").value),host:$("showHost").value,type:$("showType").value,saved:Date.now()};
  if(findOverlap(block,-1)){showWarning("ZEITKONFLIKT: Dieser Block überschneidet sich mit einem vorhandenen Block am "+selectedDate+". Bitte ändere Startzeit oder Dauer.");return;}
  shows.push(block);write("rr_shows",shows);syncCloudShows(true);e.target.reset();$("showTime").value="18:00";render();};
@@ -1033,16 +1036,46 @@ async function loadStudioMediaAssets(options={}){
  }
 }
 function renderArticleImageOptions(){
- const select=$("articleImageAsset");if(!select)return;
- const selected=select.value;
- select.innerHTML='<option value="">Kein Artikelbild</option>'+studioMediaAssets.map(asset=>'<option value="'+esc(asset.id)+'">'+esc(asset.file_name)+'</option>').join("");
- if(studioMediaAssets.some(asset=>asset.id===selected))select.value=selected;
+ const select=$("articleImageAsset");if(select){
+  const selected=select.value;
+  select.innerHTML='<option value="">Kein Artikelbild</option>'+studioMediaAssets.map(asset=>'<option value="'+esc(asset.id)+'">'+esc(asset.file_name)+'</option>').join("");
+  if(studioMediaAssets.some(asset=>asset.id===selected))select.value=selected;
+ }
+ renderArticleGalleryOptions();
+}
+function renderArticleGalleryOptions(){
+ const select=$("articleGalleryAssets");if(!select)return;
+ const selected=new Set(articleGalleryItems.map(item=>String(item.id||"")));
+ select.innerHTML=studioMediaAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(selected.has(String(asset.id))?"selected":"")+'>'+esc(asset.file_name)+'</option>').join("");
+}
+function renderArticleGalleryPreview(){
+ const host=$("articleGalleryPreview");if(!host)return;
+ const saved=articleGalleryItems.map((item,i)=>'<div class="article-gallery-thumb"><img data-article-gallery-saved="'+i+'" alt="'+esc(item.file_name||"Artikelbild")+'"><small>'+esc(item.file_name||"Bild")+'</small></div>');
+ const fresh=articleGalleryObjectUrls.map((url,i)=>'<div class="article-gallery-thumb"><img src="'+url+'" alt="'+esc(articleGalleryNewFiles[i]?.name||"Neues Bild")+'"><small>'+esc(articleGalleryNewFiles[i]?.name||"Neues Bild")+'</small></div>');
+ host.innerHTML=[...saved,...fresh].join("")||'<div class="empty">Noch keine Galeriebilder ausgewählt.</div>';
+ articleGalleryItems.forEach(async(item,i)=>{
+  if(!item.object_path)return;
+  try{const url=await signedJingleUrl(item.object_path);const img=host.querySelector('[data-article-gallery-saved="'+i+'"]');if(img){img.src=url;img.onclick=()=>openMediaPreview(url,item.file_name||"Artikelbild");}}catch{}
+ });
+ renderArticleLivePreview();
+}
+function renderArticleLivePreview(){
+ const host=$("articleLivePreview");if(!host)return;
+ const title=$("articleTitle")?.value.trim()||"Deine Artikelüberschrift";
+ const excerpt=$("articleExcerpt")?.value.trim()||"Hier erscheint die Kurzbeschreibung.";
+ const body=$("articleBody")?.value||"Hier erscheint dein Artikeltext.";
+ const seo=$("articleSeoTitle")?.value.trim()||title;
+ const desc=$("articleSeoDescription")?.value.trim()||excerpt;
+ const imageWrap=$("articleImagePreviewWrap"),image=$("articleImagePreview");
+ const cover=imageWrap&&!imageWrap.hidden&&image?.src?'<img class="article-live-cover" src="'+image.src+'" alt="'+esc(image.alt||title)+'">':"";
+ const gallery=articleGalleryObjectUrls.map((url,i)=>'<img src="'+url+'" alt="'+esc(articleGalleryNewFiles[i]?.name||"Galeriebild")+'">').join("");
+ host.innerHTML='<div class="detail-label">LIVE-VORSCHAU · '+esc($("articleStatus")?.value||"Entwurf").toUpperCase()+'</div><div class="article-live-seo"><b>SEO TITLE</b> '+esc(seo)+'<small>'+esc(desc)+'</small></div><article>'+cover+'<h3>'+esc(title)+'</h3><p class="article-live-excerpt">'+esc(excerpt)+'</p><pre>'+esc(body)+'</pre><div class="article-live-gallery">'+gallery+'</div></article>';
 }
 async function setArticleImagePreview(asset){
  const wrap=$("articleImagePreviewWrap"),img=$("articleImagePreview");
  if(!wrap||!img)return;
  if(articleImageObjectUrl){URL.revokeObjectURL(articleImageObjectUrl);articleImageObjectUrl=null;}
- if(!asset){wrap.hidden=true;img.removeAttribute("src");return;}
+ if(!asset){wrap.hidden=true;img.removeAttribute("src");renderArticleLivePreview();return;}
  try{
   const url=await signedJingleUrl(asset.object_path);
   img.src=url;img.alt=asset.file_name||"Artikelbild";wrap.hidden=false;
@@ -1119,6 +1152,21 @@ $("mediaFiles")?.addEventListener("change",async event=>{
 });
 $("mediaUploadButton")?.addEventListener("click",()=>$("mediaFiles")?.click());
 $("mediaReload")?.addEventListener("click",()=>loadStudioMediaAssets());
+$("articleGalleryAssets")?.addEventListener("change",()=>{
+ const ids=new Set(Array.from($("articleGalleryAssets").selectedOptions).map(option=>option.value));
+ articleGalleryItems=studioMediaAssets.filter(asset=>ids.has(String(asset.id)));
+ renderArticleGalleryPreview();renderArticleGalleryOptions();
+});
+$("articleGalleryFiles")?.addEventListener("change",event=>{
+ articleGalleryObjectUrls.forEach(url=>URL.revokeObjectURL(url));
+ articleGalleryNewFiles=[...event.target.files||[]];
+ articleGalleryObjectUrls=articleGalleryNewFiles.map(file=>URL.createObjectURL(file));
+ renderArticleGalleryPreview();
+});
+["articleTitle","articleExcerpt","articleBody","articleSeoTitle","articleSeoDescription","articleStatus","articlePublishAt"].forEach(id=>{
+ $(id)?.addEventListener("input",renderArticleLivePreview);
+ $(id)?.addEventListener("change",renderArticleLivePreview);
+});
 $("articleImageAsset")?.addEventListener("change",()=>{
  const asset=studioMediaAssets.find(item=>item.id===$("articleImageAsset").value);
  $("articleImageFile").value="";setArticleImagePreview(asset||null);
@@ -1130,7 +1178,7 @@ $("articleImageFile")?.addEventListener("change",event=>{
  const img=$("articleImagePreview"),wrap=$("articleImagePreviewWrap");
  if(img){img.src=articleImageObjectUrl;img.alt=file.name;img.onclick=()=>openMediaPreview(articleImageObjectUrl,file.name);}
  if(wrap)wrap.hidden=false;
- if($("articleImageAsset"))$("articleImageAsset").value="";
+ if($("articleImageAsset"))$("articleImageAsset").value="";renderArticleLivePreview();
 });
 $("clearArticleImage")?.addEventListener("click",()=>{
  if($("articleImageAsset"))$("articleImageAsset").value="";
@@ -1145,32 +1193,50 @@ document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!$("mediaPr
 $("articleForm").onsubmit=async e=>{
  e.preventDefault();
  const status=$("articleImageStatus"),save=e.target.querySelector('button[type="submit"],button:not([type])');
+ if($("articleStatus").value==="Geplant"&&!$("articlePublishAt").value){$("articleSaveStatus").textContent="GEPLANTE VERÖFFENTLICHUNG BENÖTIGT EIN DATUM.";return;}
  if(save)save.disabled=true;
  try{
   let asset=studioMediaAssets.find(item=>item.id===$("articleImageAsset")?.value)||null;
   const file=$("articleImageFile")?.files?.[0];
-  if(file){if(status)status.textContent="ARTIKELBILD WIRD HOCHGELADEN …";asset=await uploadStudioImage(file);}
+  const category=String($("articleCategory").value||"News").toLowerCase();
+  if(file){if(status)status.textContent="ARTIKEL-COVER WIRD HOCHGELADEN …";asset=await uploadStudioImage(file,category);}
+  const gallery=articleGalleryItems.slice();
+  for(let i=0;i<articleGalleryNewFiles.length;i++){
+   if(status)status.textContent="GALERIEBILD "+(i+1)+"/"+articleGalleryNewFiles.length+" WIRD HOCHGELADEN …";
+   const saved=await uploadStudioImage(articleGalleryNewFiles[i],category);
+   if(!gallery.some(item=>item.id===saved.id))gallery.push({id:saved.id,object_path:saved.object_path,file_name:saved.file_name});
+  }
   articles.push({
    title:$("articleTitle").value.trim(),category:$("articleCategory").value,author:$("articleAuthor").value,
    excerpt:$("articleExcerpt").value,body:$("articleBody").value,
-   imageId:asset?.id||"",imagePath:asset?.object_path||"",imageName:asset?.file_name||"",saved:Date.now()
+   imageId:asset?.id||"",imagePath:asset?.object_path||"",imageName:asset?.file_name||"",
+   gallery,seoTitle:$("articleSeoTitle").value.trim(),seoDescription:$("articleSeoDescription").value.trim(),
+   status:$("articleStatus").value,publishAt:$("articlePublishAt").value||"",saved:Date.now()
   });
-  write("rr_articles",articles);e.target.reset();
+  write("rr_articles",articles);
+  e.target.reset();
   if(articleImageObjectUrl){URL.revokeObjectURL(articleImageObjectUrl);articleImageObjectUrl=null;}
-  $("articleImageAsset").value="";setArticleImagePreview(null);
-  if(status)status.textContent=asset?"ARTIKEL MIT BILD GESPEICHERT":"ARTIKEL GESPEICHERT";
-  render();renderArticleImageOptions();
- }catch(error){if(status)status.textContent="ARTIKEL NICHT GESPEICHERT · "+error.message;}
- finally{if(save)save.disabled=false;}
+  articleGalleryObjectUrls.forEach(url=>URL.revokeObjectURL(url));
+  articleGalleryObjectUrls=[];articleGalleryNewFiles=[];articleGalleryItems=[];
+  $("articleImageAsset").value="";setArticleImagePreview(null);renderArticleGalleryOptions();renderArticleGalleryPreview();
+  if(status)status.textContent=asset?"ARTIKEL MIT COVER GESPEICHERT":"ARTIKEL GESPEICHERT";
+  $("articleSaveStatus").textContent="ENTWURF GESPEICHERT · "+articles[articles.length-1].status+" · LOKAL IM STUDIO";
+  render();renderArticleImageOptions();renderArticleLivePreview();
+ }catch(error){
+  if(status)status.textContent="ARTIKEL NICHT GESPEICHERT · "+error.message;
+  $("articleSaveStatus").textContent="FEHLER · "+error.message;
+ }finally{if(save)save.disabled=false;}
 };
 $("clearArticle").onclick=()=>{
  $("articleForm").reset();
  if($("articleImageAsset"))$("articleImageAsset").value="";
  if($("articleImageFile"))$("articleImageFile").value="";
  if(articleImageObjectUrl){URL.revokeObjectURL(articleImageObjectUrl);articleImageObjectUrl=null;}
- setArticleImagePreview(null);
+ articleGalleryObjectUrls.forEach(url=>URL.revokeObjectURL(url));
+ articleGalleryObjectUrls=[];articleGalleryNewFiles=[];articleGalleryItems=[];
+ setArticleImagePreview(null);renderArticleGalleryOptions();renderArticleGalleryPreview();renderArticleLivePreview();
+ $("articleSaveStatus").textContent="FORMULAR ZURÜCKGESETZT";
 };
-$("clearArticle").onclick=()=>$("articleForm").reset();
 $("publishType").onchange=render;
 $("settingsForm").onsubmit=e=>{e.preventDefault();localStorage.setItem("rr_app_id",$("settingsAppId").value.trim());localStorage.setItem("rr_function_name",$("functionName").value.trim()||"studioPublish");localStorage.setItem("rr_site",$("siteUrl").value);$("publishStatus").textContent="BASE44-FUNKTION GESPEICHERT · USERLOGIN WIRD VERWENDET";};
 $("functionName").value=localStorage.getItem("rr_function_name")||"studioPublish";$("siteUrl").value=localStorage.getItem("rr_site")||"https://recklessrecords.base44.app";
