@@ -5,6 +5,7 @@ let shows = read("rr_shows"), articles = read("rr_articles");
 let articleEditingId=null;
 const todayISO = () => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
 let selectedDate = todayISO();
+let plannerViewMode = "day";
 shows = shows.map(s => ({...s, date:s.date || selectedDate, duration:Number(s.duration||10)}));
 write("rr_shows",shows);
 let templates = read("rr_templates");
@@ -952,8 +953,52 @@ function findOverlap(candidate,ignoreIndex){
 }
 function showWarning(msg){const w=$("scheduleWarning");w.hidden=false;w.textContent=msg;}
 function clearWarning(){const w=$("scheduleWarning");w.hidden=true;w.textContent="";}
+
+function plannerWeekDates(anchor=selectedDate){
+ const monday=new Date(anchor+"T12:00:00");
+ monday.setDate(monday.getDate()-((monday.getDay()+6)%7));
+ return Array.from({length:7},(_,offset)=>{
+  const date=new Date(monday);date.setDate(monday.getDate()+offset);
+  const iso=date.getFullYear()+"-"+String(date.getMonth()+1).padStart(2,"0")+"-"+String(date.getDate()).padStart(2,"0");
+  return {date,iso};
+ });
+}
+function renderPlannerWeek(){
+ const grid=$("plannerWeekGrid"),caption=$("plannerWeekCaption");
+ if(!grid||!caption)return;
+ const week=plannerWeekDates(),first=week[0].date,last=week[6].date;
+ const fmt=date=>date.toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit"});
+ const count=shows.filter(show=>week.some(day=>day.iso===show.date)).length;
+ caption.textContent=fmt(first)+" – "+fmt(last)+" · "+count+" PROGRAMMBLÖCKE";
+ const weekday=["MO","DI","MI","DO","FR","SA","SO"];
+ const typeClass={Song:"song",Moderation:"moderation",Werbung:"werbung",News:"news",Traffic:"traffic",Interview:"interview",Intro:"intro",Jingle:"jingle",Custom:"custom",Artikel:"artikel"};
+ grid.innerHTML=week.map((day,dayIndex)=>{
+  const items=shows.map((show,index)=>({...show,_index:index})).filter(show=>show.date===day.iso).sort((a,b)=>a.time.localeCompare(b.time));
+  const events=items.map(item=>'<button type="button" class="planner-week-event '+(typeClass[item.type]||"song")+'" data-week-block="'+item._index+'" data-week-date="'+item.date+'" title="Öffnen und im Tagesplan bearbeiten"><span class="planner-week-event-time">'+esc(item.time||"")+' · '+Number(item.duration||10)+' MIN</span><b>'+esc(item.title||"Unbenannter Block")+'</b><small>'+esc(item.type||"Block")+(item.host?" · "+esc(item.host):"")+'</small></button>').join("");
+  return '<section class="planner-week-day"><button type="button" class="planner-week-day-head" data-week-day="'+day.iso+'"><b>'+weekday[dayIndex]+'</b><span>'+fmt(day.date)+'</span><em>'+items.length+' '+(items.length===1?"BLOCK":"BLÖCKE")+'</em></button><div class="planner-week-events">'+(events||'<div class="planner-week-empty">Keine Blöcke</div>')+'</div></section>';
+ }).join("");
+ grid.querySelectorAll("[data-week-day]").forEach(button=>button.addEventListener("click",()=>{
+  selectedDate=button.dataset.weekDay;plannerViewMode="day";clearWarning();render();
+ }));
+ grid.querySelectorAll("[data-week-block]").forEach(button=>button.addEventListener("click",()=>{
+  const index=Number(button.dataset.weekBlock);
+  selectedDate=button.dataset.weekDate;plannerViewMode="day";clearWarning();render();
+  document.querySelector('[data-block="'+index+'"]')?.click();
+ }));
+}
+
 function drawTimeline(){
  const hours=$("timelineHours");if(!hours)return;
+ const isWeek=plannerViewMode==="week";
+ document.querySelector(".timeline-panel")?.classList.toggle("week-mode",isWeek);
+ document.querySelector(".broadcast-layout")?.classList.toggle("week-mode",isWeek);
+ $("plannerWeekScroll").hidden=!isWeek;
+ $("plannerDayView")?.classList.toggle("active",!isWeek);
+ $("plannerWeekView")?.classList.toggle("active",isWeek);
+ $("plannerDayView")?.setAttribute("aria-pressed",String(!isWeek));
+ $("plannerWeekView")?.setAttribute("aria-pressed",String(isWeek));
+ $("clearDayBlocks")?.toggleAttribute("hidden",isWeek);
+ renderPlannerWeek();
  const hourTabs=$("plannerHourTabs");
  if(hourTabs){
   hourTabs.innerHTML=Array.from({length:16},(_,i)=>{const hour=i+8;return '<button type="button" class="hour-tab" data-hour="'+hour+'">'+String(hour).padStart(2,"0")+':00</button>';}).join("");
@@ -1223,10 +1268,12 @@ $("testPlan")?.addEventListener("click",()=>{const day=blocksForDay();const erro
 $("livePlan")?.addEventListener("click",()=>{ $("blockDetails").innerHTML='<div class="notice">LIVE-AUSSTRAHLUNG NICHT VERBUNDEN</div><p class="muted tiny">Der Show Planner verwaltet aktuell deinen lokalen Ablaufplan. Er startet keine automatische laut.fm-Ausstrahlung.</p>';});
 
 
-function changePlanDay(delta){const d=new Date(selectedDate+"T12:00:00");d.setDate(d.getDate()+delta);selectedDate=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;clearWarning();render();}
+function changePlanDay(delta){const d=new Date(selectedDate+"T12:00:00");d.setDate(d.getDate()+delta*(plannerViewMode==="week"?7:1));selectedDate=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;clearWarning();render();}
 $("planDate")?.addEventListener("change",e=>{if(e.target.value){selectedDate=e.target.value;clearWarning();render();}});
 $("prevDay")?.addEventListener("click",()=>changePlanDay(-1));
 $("nextDay")?.addEventListener("click",()=>changePlanDay(1));
+$("plannerDayView")?.addEventListener("click",()=>{plannerViewMode="day";clearWarning();render();});
+$("plannerWeekView")?.addEventListener("click",()=>{plannerViewMode="week";clearWarning();render();});
 $("clearDayBlocks")?.addEventListener("click",()=>{
  const day=blocksForDay();
  if(!day.length){$("plannerActionStatus").textContent="DER ZEITRASTER IST BEREITS LEER · "+selectedDate;return;}
