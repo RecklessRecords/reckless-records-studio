@@ -1921,7 +1921,7 @@ async function rrPrepareNextDeck(autoMode=false){
   if(queueChanged){rrWrite("rr_music_queue",rrQueue);renderMusic();}
   if(rrQueue.length){
    const index=rrQueue[0],track=rrTracks[index];
-   choice={index,track,key:rrAutoDjTrackKey(track,index),source:"queue"};
+   choice={index,track,key:rrAutoDjTrackKey(track,index),source:"queue",autoMode};
   }else if(autoMode&&rrAutoDjEnabled&&!rrAutoDjManualPause&&rrAutoDjAllowed()){
    const pick=rrAutoDjSelectTrack();
    if(pick)choice={...pick,source:"rotation"};
@@ -1932,7 +1932,7 @@ async function rrPrepareNextDeck(autoMode=false){
    rrAutoDjRetryAt=Date.now()+5000;return;
   }
   const currentKey=rrAutoDjCurrentPlayoutKey();
-  if(choice.key===currentKey){rrUpdateNextTrackDisplay("Aktueller Titel ist bereits ausgewählt");return;}
+  if(choice.key===currentKey){rrAutoDjRetryAt=Date.now()+5000;rrUpdateNextTrackDisplay("Nur ein freigegebener Titel vorhanden");return;}
   const outgoing=rrActiveAudio,targetDeck=rrActiveAudio===rrAudio?rrDeckB:rrAudio;
   const url=await rrTrackUrl({...choice.track,_index:choice.index});
   if(request!==rrAutoPrepareToken||outgoing!==rrActiveAudio||currentKey!==rrAutoDjCurrentPlayoutKey())return;
@@ -1957,7 +1957,7 @@ async function rrPrepareNextDeck(autoMode=false){
    targetDeck.pause();targetDeck.removeAttribute("src");targetDeck.load();return;
   }
   rrPreparedDeck=targetDeck;
-  rrPreparedTrack={index:choice.index,track:choice.track,key:choice.key,source:choice.source,currentKey};
+  rrPreparedTrack={index:choice.index,track:choice.track,key:choice.key,source:choice.source,autoMode:!!choice.autoMode,currentKey};
   $("dualDeckStatus").textContent=(targetDeck===rrDeckB?"DECK B":"DECK A")+" BEREIT · "+choice.track.title+" — "+choice.track.artist;
   rrUpdateNextTrackDisplay();
  }catch(error){
@@ -1976,7 +1976,7 @@ async function rrCrossfadeToPrepared(){
  if(incoming===outgoing||prepared.currentKey!==rrAutoDjCurrentPlayoutKey()){
   rrDiscardPreparedDeck("Track hat sich geändert · wird neu vorbereitet");return;
  }
- if(prepared.source==="rotation"&&(!rrAutoDjEnabled||rrAutoDjManualPause||!rrAutoDjAllowed())){
+ if(prepared.autoMode&&(!rrAutoDjEnabled||rrAutoDjManualPause||!rrAutoDjAllowed())){
   rrDiscardPreparedDeck("Show Planner blockiert den nächsten Song");return;
  }
  if(prepared.source==="queue"&&rrQueue[0]!==prepared.index){
@@ -1993,7 +1993,7 @@ async function rrCrossfadeToPrepared(){
   else{
    const started=performance.now(),outStart=outgoing.paused?0:outgoing.volume;
    await new Promise(resolve=>{rrCrossfadeTimer=setInterval(()=>{
-    if(prepared.source==="rotation"&&(!rrAutoDjEnabled||rrAutoDjManualPause||!rrAutoDjAllowed())){
+    if(prepared.autoMode&&(!rrAutoDjEnabled||rrAutoDjManualPause||!rrAutoDjAllowed())){
      clearInterval(rrCrossfadeTimer);rrCrossfadeTimer=null;outgoing.volume=1;incoming.pause();incoming.volume=0;transitionCompleted=false;resolve();return;
     }
     const p=Math.min(1,(performance.now()-started)/(seconds*1000));
@@ -2234,13 +2234,13 @@ function rrPlayNext(){
  playTrack(pick.index,true);
 }
 $("autoDjStart")?.addEventListener("click",()=>{
- rrAutoDjEmergencyOverride=false;rrAutoDjEnabled=true;rrAutoDjManualPause=false;rrAutoDjRetryAt=0;rrLogBroadcastEvent("AUTO_DJ_STARTED");
+ rrAutoDjEmergencyOverride=false;rrAutoDjEnabled=true;rrAutoDjManualPause=false;rrAutoDjRetryAt=0;rrAutoDjLastBlockKey="";rrLogBroadcastEvent("AUTO_DJ_STARTED");
  renderAutomationDesk();
  if(!rrActiveAudio||rrActiveAudio.paused||rrActiveAudio.ended){if(rrAutoDjAllowed())rrPlayNext();else rrAutomationStatus("AUTO-DJ AKTIVIERT · Wartet auf einen aktiven Song-Block im Show Planner.");}
  else rrAutomationStatus("AUTO-DJ AKTIVIERT · Der laufende Titel spielt zu Ende; danach übernimmt die Rotation.");
 });
 $("autoDjStop")?.addEventListener("click",async()=>{
- rrAutoDjEmergencyOverride=false;rrAutoDjEnabled=false;rrAutoDjManualPause=false;rrAutoDjPending=false;rrAutoDjRetryAt=0;await rrFadeOutAndPause();rrLogBroadcastEvent("AUTO_DJ_STOPPED");
+ rrAutoDjEmergencyOverride=false;rrAutoDjEnabled=false;rrAutoDjManualPause=false;rrAutoDjPending=false;rrAutoDjRetryAt=0;rrAutoDjLastBlockKey="";rrDiscardPreparedDeck("Auto-DJ gestoppt");await rrFadeOutAndPause();rrLogBroadcastEvent("AUTO_DJ_STOPPED");
  $("musicNowPlaying").textContent="AUTO-DJ GESTOPPT · lokale Wiedergabe pausiert.";
  renderAutomationDesk();
 });
