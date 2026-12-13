@@ -1984,6 +1984,7 @@ async function rrCrossfadeToPrepared(){
  }
  try{
   await incoming.play();
+  if(prepared.autoMode&&(!rrAutoDjEnabled||rrAutoDjManualPause||!rrAutoDjAllowed())){incoming.pause();incoming.volume=0;rrDiscardPreparedDeck("Auto-DJ wurde gestoppt oder der Plan blockiert den Titel");return;}
   if(outgoing!==rrActiveAudio||prepared.currentKey!==rrAutoDjCurrentPlayoutKey()){
    incoming.pause();incoming.volume=0;return;
   }
@@ -2094,7 +2095,7 @@ function startEmergencyRotation(){
  renderAutomationDesk();rrPlayNext();
 }
 function stopEmergencyRotation(){
- rrAutoDjEmergencyOverride=false;rrAutoDjEnabled=false;rrAutoDjManualPause=true;rrActiveAudio?.pause();rrCurrentPlayout=null;rrLogBroadcastEvent("EMERGENCY_ROTATION_STOPPED");
+ rrAutoDjEmergencyOverride=false;rrAutoDjEnabled=false;rrAutoDjManualPause=true;rrDiscardPreparedDeck("Notfall-Rotation gestoppt");rrActiveAudio?.pause();rrCurrentPlayout=null;rrLogBroadcastEvent("EMERGENCY_ROTATION_STOPPED");
  if($("autoDjEmergencyStatus"))$("autoDjEmergencyStatus").textContent="NOTFALL-ROTATION GESTOPPT.";
  renderAutomationDesk();
 }
