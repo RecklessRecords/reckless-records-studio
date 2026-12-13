@@ -813,3 +813,10 @@ main{
 .studio-input-dialog-card [hidden]{display:none!important}
 .studio-input-dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:3px}
 .studio-input-dialog-actions button{min-width:118px}
+
+/* laut.fm player volume control */
+.station-volume-control{display:flex;align-items:center;gap:9px;min-width:190px;flex:1;max-width:310px}
+.station-volume-control label{margin:0;color:#a99a92;font-size:8px;letter-spacing:1px;white-space:nowrap}
+.station-volume-control input[type="range"]{display:block;width:100%;min-width:70px;margin:0;padding:0;accent-color:#ff8b3c;cursor:pointer;background:transparent;box-shadow:none}
+.station-volume-control output{min-width:38px;text-align:right;color:#ffad70;font-size:9px;font-variant-numeric:tabular-nums}
+@media(max-width:620px){.audio-controls{flex-wrap:wrap}.station-volume-control{order:3;flex-basis:100%;max-width:none}}
