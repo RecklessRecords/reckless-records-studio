@@ -21,6 +21,58 @@ function page(p){document.querySelectorAll(".page").forEach(x=>x.classList.toggl
 document.querySelectorAll(".nav").forEach(b=>b.onclick=()=>page(b.dataset.page));
 document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>page(b.dataset.go));
 function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+
+function studioInputDialog({title="Eingabe",message="",placeholder="",value="",choices=null,confirmLabel="BESTÄTIGEN"}={}){
+ return new Promise(resolve=>{
+  const dialog=$("studioInputDialog"),form=$("studioInputForm"),textInput=$("studioInputText"),select=$("studioInputSelect");
+  const cancel=$("studioInputCancel"),submit=$("studioInputSubmit");
+  if(!dialog||typeof dialog.showModal!=="function"){
+   console.warn("Studio-Eingabedialog ist in dieser Laufzeit nicht verfügbar.");
+   resolve(null);return;
+  }
+  $("studioInputTitle").textContent=title;
+  $("studioInputMessage").textContent=message;
+  $("studioInputSubmit").textContent=confirmLabel;
+  textInput.value=value;
+  const hasChoices=Array.isArray(choices);
+  textInput.hidden=hasChoices;
+  select.hidden=!hasChoices;
+  select.replaceChildren();
+  if(hasChoices){
+   choices.forEach(choice=>{
+    const option=document.createElement("option");
+    option.value=String(choice.value);
+    option.textContent=String(choice.label);
+    select.append(option);
+   });
+   select.disabled=!choices.length;
+   submit.disabled=!choices.length;
+  }else{
+   select.disabled=false;submit.disabled=false;
+  }
+  let settled=false;
+  const finish=result=>{
+   if(settled)return;
+   settled=true;
+   dialog.oncancel=null;
+   dialog.onclose=null;
+   dialog.close();
+   resolve(result);
+  };
+  form.onsubmit=event=>{
+   event.preventDefault();
+   const result=hasChoices?select.value:textInput.value.trim();
+   if(!result){(hasChoices?select:textInput).focus();return;}
+   finish(result);
+  };
+  cancel.onclick=()=>finish(null);
+  dialog.oncancel=event=>{event.preventDefault();finish(null);};
+  dialog.onclose=()=>{if(!settled){settled=true;resolve(null);}};
+  dialog.showModal();
+  (hasChoices?select:textInput).focus();
+ });
+}
+
 // ---- Supabase authentication (Base44 login removed) ----
 const SUPABASE_URL = "https://ydlckcxfrvvbmaoqpnmn.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable__A5G-8CFem0l-rs-zuzZmw_y1P_U1U_";
@@ -840,7 +892,7 @@ async function loadLautPlaylistDetail(){
   $("lautTrackEntries").querySelectorAll("[data-track-up],[data-track-down]").forEach(btn=>btn.onclick=()=>{const i=Number(btn.dataset.trackUp??btn.dataset.trackDown),j=i+(btn.dataset.trackUp!==undefined?-1:1);[order[i],order[j]]=[order[j],order[i]];redrawOrder();});
   $("lautTrackEntries").querySelectorAll("[data-track-row]").forEach(row=>{row.addEventListener("dragstart",e=>e.dataTransfer.setData("text/plain",row.dataset.trackRow));row.addEventListener("dragover",e=>e.preventDefault());row.addEventListener("drop",e=>{e.preventDefault();const from=Number(e.dataTransfer.getData("text/plain")),to=Number(row.dataset.trackRow);if(from===to)return;const [v]=order.splice(from,1);order.splice(to,0,v);redrawOrder();});});
   $("lautSaveTrackOrder").onclick=async()=>{if(!confirm("Die komplette Reihenfolge dieser Playlist bei laut.fm neu speichern?"))return;try{await laut.reorderTracks({stationId:lautStationId(),playlistId:selectedLautPlaylist,trackIds:order});lautStatus("lautApiStatus","TRACK-REIHENFOLGE GESPEICHERT");await loadLautPlaylistDetail();}catch(e){alert(lautErr(e));}};
-  document.querySelectorAll("[data-track-move]").forEach(btn=>btn.onclick=async()=>{const choices=lautPlaylists.filter(p=>Number(p.id)!==Number(selectedLautPlaylist));const target=prompt("Ziel-Playlist-ID:\n"+choices.map(p=>p.id+" · "+p.title).join("\n"));if(!target)return;try{await laut.moveTrack({stationId:lautStationId(),fromPlaylistId:selectedLautPlaylist,toPlaylistId:Number(target),trackId:Number(btn.dataset.trackMove)});await loadLautPlaylistDetail();await loadLautPlaylists();lautStatus("lautApiStatus","TRACK VERSCHOBEN");}catch(e){alert(lautErr(e));}});
+  document.querySelectorAll("[data-track-move]").forEach(btn=>btn.onclick=async()=>{const choices=lautPlaylists.filter(p=>Number(p.id)!==Number(selectedLautPlaylist));if(!choices.length){lautStatus("lautApiStatus","KEINE ANDERE PLAYLIST VERFÜGBAR");return;}const target=await studioInputDialog({title:"Track verschieben",message:"Wähle die Ziel-Playlist aus.",choices:choices.map(p=>({value:p.id,label:p.id+" · "+p.title})),confirmLabel:"TRACK VERSCHIEBEN"});if(!target)return;try{await laut.moveTrack({stationId:lautStationId(),fromPlaylistId:selectedLautPlaylist,toPlaylistId:Number(target),trackId:Number(btn.dataset.trackMove)});await loadLautPlaylistDetail();await loadLautPlaylists();lautStatus("lautApiStatus","TRACK VERSCHOBEN");}catch(e){alert(lautErr(e));}});
   $("lautTrackSearchForm").onsubmit=async e=>{e.preventDefault();try{const result=await laut.searchTracks({stationId:lautStationId(),query:$("lautTrackSearch").value});const rows=Array.isArray(result)?result:(result?.tracks||[]);$("lautTrackSearchResults").innerHTML=rows.slice(0,30).map(t=>'<div class="item"><span><b>'+esc(t.artist||"Unbekannt")+' — '+esc(t.title||"Ohne Titel")+'</b><small>ID '+Number(t.id)+'</small></span><button class="mini" data-add-found="'+Number(t.id)+'">HINZUFÜGEN</button></div>').join("")||'<div class="empty">Keine Treffer.</div>';document.querySelectorAll("[data-add-found]").forEach(b=>b.onclick=async()=>{try{await laut.addTrack({stationId:lautStationId(),playlistId:selectedLautPlaylist,trackId:Number(b.dataset.addFound)});await loadLautPlaylistDetail();await loadLautPlaylists();}catch(err){alert(lautErr(err));}});}catch(err){$("lautTrackSearchResults").textContent=lautErr(err);}};
 
  }catch(e){$("lautPlaylistDetail").textContent="Fehler: "+lautErr(e);}
@@ -1305,7 +1357,7 @@ $("autoArrange")?.addEventListener("click",()=>{
  $("blockDetails").textContent="AUTO-PLAN FERTIG · "+day.length+" Blöcke wurden ab 08:00 ohne Lücken neu angeordnet. Bitte Plan anschließend prüfen.";
 });
 function refreshTemplates(){const sel=$("templateSelect");if(!sel)return;sel.innerHTML='<option value="">SENDUNGS-VORLAGE WÄHLEN</option>'+templates.map((t,i)=>`<option value="${i}">${esc(t.name)}</option>`).join("");}
-$("saveTemplate")?.addEventListener("click",()=>{const day=blocksForDay();if(!day.length){showWarning("Dieser Tag enthält noch keine Blöcke zum Speichern.");return;}const name=prompt("Name der Sendungs-Vorlage:");if(!name)return;templates.push({name,blocks:day.map(({title,time,duration,host,type})=>({title,time,duration,host,type}))});write("rr_templates",templates);refreshTemplates();$("templateSelect").value=String(templates.length-1);clearWarning();});
+$("saveTemplate")?.addEventListener("click",async()=>{const day=blocksForDay();if(!day.length){showWarning("Dieser Tag enthält noch keine Blöcke zum Speichern.");return;}const name=await studioInputDialog({title:"Sendungsvorlage speichern",message:"Gib der Vorlage einen eindeutigen Namen.",placeholder:"z. B. Rock-Abend",confirmLabel:"VORLAGE SPEICHERN"});if(!name)return;templates.push({name,blocks:day.map(({title,time,duration,host,type})=>({title,time,duration,host,type}))});write("rr_templates",templates);refreshTemplates();$("templateSelect").value=String(templates.length-1);clearWarning();});
 $("loadTemplate")?.addEventListener("click",()=>{const idx=Number($("templateSelect").value);if(!Number.isInteger(idx)||!templates[idx]){showWarning("Bitte zuerst eine Vorlage auswählen.");return;}const tpl=templates[idx];const existing=shows.filter(s=>s.date===selectedDate);if(existing.length&&!confirm("Die vorhandenen Blöcke dieses Tages durch die Vorlage ersetzen?"))return;shows=shows.filter(s=>s.date!==selectedDate);const proposed=tpl.blocks.map(b=>({...b,date:selectedDate,saved:Date.now()}));for(let i=0;i<proposed.length;i++){const conflict=proposed.slice(0,i).find(x=>minutesOf(proposed[i])<minutesOf(x)+Number(x.duration||10)&&minutesOf(proposed[i])+Number(proposed[i].duration||10)>minutesOf(x));if(conflict){showWarning("Die Vorlage enthält Zeitüberschneidungen und wurde nicht geladen.");return;}}shows.push(...proposed);write("rr_shows",shows);syncCloudShows(true);clearWarning();render();});
 $("calculateTransitions")?.addEventListener("click",()=>{
  const day=blocksForDay(),gaps=[];
