@@ -202,10 +202,10 @@ footer{border-top:1px solid rgba(255,132,55,.22)}
 .automation-repeat-control output{color:#00d9ee;font-size:9px}
 .automation-repeat-control input{grid-column:1/-1;width:100%;accent-color:#ff812b}
 .automation-queue-panel{padding:18px 20px;margin-top:16px}
-.automation-now-playing{display:grid;grid-template-columns:1fr minmax(100px,160px);gap:20px;margin:12px 0 16px}
-.automation-now-playing>div{display:grid;gap:6px}
+.automation-now-playing{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin:12px 0 16px}
+.automation-now-playing>div{display:grid;gap:6px;min-width:0}.automation-now-playing span{font-size:8px;color:#928b88;overflow-wrap:anywhere}
 .automation-boundary{margin-top:16px;line-height:1.7}
-@media(max-width:760px){.automation-master{align-items:stretch;flex-direction:column}.automation-actions{width:100%}.automation-actions button{flex:1}.automation-now-playing{grid-template-columns:1fr 100px}}
+@media(max-width:760px){.automation-master{align-items:stretch;flex-direction:column}.automation-actions{width:100%}.automation-actions button{flex:1}.automation-now-playing{grid-template-columns:1fr 1fr}.automation-now-playing>div:first-child{grid-column:1/-1}}
 
 /* Team invitations and bulk library import */
 .team-invite-grid{display:grid;grid-template-columns:1fr 1.3fr 1fr auto;gap:12px;align-items:end;margin:12px 0}
