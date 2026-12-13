@@ -989,11 +989,27 @@ function drawTimeline(){
   ${s.type==="Song"?`<div class="detail-label">MUSIKBIBLIOTHEK</div><label>VERKNÜPFTER SONG<select id="editShowTrack"><option value="">Song-Verknüpfung entfernen</option>${rrTracks.map(t=>{const key=rrPlannerTrackKey(t);return key?`<option value="${esc(key)}" ${key===String(s.trackId||"")?"selected":""}>${esc(t.title||t.file_name||"Unbekannter Titel")} — ${esc(t.artist||"Unbekannter Interpret")}</option>`:"";}).join("")}</select></label>`: ""}
   <label>MODERATOR / NOTIZ<input id="editShowHost" value="${esc(s.host||"")}"></label>
   <label id="editShowMediaWrap" style="${["Jingle","Werbung"].includes(s.type)?"":"display:none"}">PRIVATE AUDIO-DATEI<select id="editShowMedia"><option value="">Keine Datei zugeordnet</option>${privateJingles.map(asset=>`<option value="${esc(asset.object_path)}" ${String(s.mediaPath||"")===String(asset.object_path)?"selected":""}>${esc(asset.file_name||"Privates Audio")} · ${esc(asset.alt_text||"")}</option>`).join("")}</select></label>
-  <div class="row"><button class="glowbtn" id="saveShowEdit" type="button">ÄNDERUNGEN SPEICHERN</button><button class="mini" id="duplicateShow" type="button">DUPLIZIEREN</button></div>
+  <div class="row"><button class="glowbtn" id="saveShowEdit" type="button">ÄNDERUNGEN SPEICHERN</button><button class="mini" id="duplicateShow" type="button">DUPLIZIEREN</button><button class="mini" id="repeatShowWeekly" type="button">4 WOCHEN WIEDERHOLEN</button></div>
   <button class="danger-mini" id="removeShow" type="button">BLOCK LÖSCHEN</button>`;
   $("editShowType").onchange=()=>{const mediaWrap=$("editShowMediaWrap");if(mediaWrap)mediaWrap.style.display=["Jingle","Werbung"].includes($("editShowType").value)?"":"none";};
   $("saveShowEdit").onclick=async()=>{const proposed={...s,title:$("editShowTitle").value.trim(),type:$("editShowType").value,date:$("editShowDate").value,time:$("editShowTime").value,duration:Number($("editShowDuration").value),host:$("editShowHost").value};if(["Jingle","Werbung"].includes(proposed.type)){const media=privateJingles.find(asset=>asset.object_path===$("editShowMedia")?.value);if(media){proposed.mediaPath=media.object_path;proposed.mediaTitle=media.file_name||proposed.title;proposed.mediaKind=proposed.type==="Werbung"?"advertising":"station";}else{delete proposed.mediaPath;delete proposed.mediaTitle;delete proposed.mediaKind;}}else{delete proposed.mediaPath;delete proposed.mediaTitle;delete proposed.mediaKind;}if(proposed.type==="Song"&&$("editShowTrack")){const selectedTrack=rrPlannerTrackById($("editShowTrack").value);if(selectedTrack){proposed.trackId=rrPlannerTrackKey(selectedTrack);proposed.trackTitle=selectedTrack.title||selectedTrack.file_name||"Unbekannter Titel";proposed.trackArtist=selectedTrack.artist||"";proposed.title=proposed.trackTitle+" — "+(proposed.trackArtist||"Unbekannter Interpret");try{const seconds=await rrPlannerTrackDuration(selectedTrack);if(seconds){proposed.trackDurationSeconds=seconds;proposed.duration=Math.max(1,Math.ceil(seconds/60));}}catch(error){showWarning("Song verknüpft; Laufzeit konnte nicht automatisch gelesen werden: "+error.message);}}else{delete proposed.trackId;delete proposed.trackTitle;delete proposed.trackArtist;delete proposed.trackDurationSeconds;}}if(proposed.type!=="Song"){delete proposed.trackId;delete proposed.trackTitle;delete proposed.trackArtist;delete proposed.trackDurationSeconds;}if(!proposed.title||!proposed.date||!proposed.time){showWarning("Bitte Titel, Datum und Startzeit ausfüllen.");return;}const conflict=findOverlap(proposed,index);if(conflict){showWarning("ZEITKONFLIKT mit „"+conflict.title+"“. Änderung nicht gespeichert.");return;}Object.assign(s,proposed);selectedDate=s.date;write("rr_shows",shows);syncCloudShows(true);clearWarning();render();detail(index);};
   $("duplicateShow").onclick=()=>{const copy={...s,title:s.title+" (Kopie)",saved:Date.now()};const start=minutesOf(copy)+Number(copy.duration||10);copy.time=String(Math.floor(start/60)%24).padStart(2,"0")+":"+String(start%60).padStart(2,"0");if(start>=1440||findOverlap(copy,-1)){showWarning("Kopie passt nicht direkt hinter diesen Block. Bitte erstelle sie über das Formular.");return;}shows.push(copy);write("rr_shows",shows);syncCloudShows(true);render();detail(shows.length-1);};
+  $("repeatShowWeekly").onclick=()=>{
+   const source=shows[index];if(!source)return;
+   let added=0,skipped=0;
+   for(let week=1;week<=4;week++){
+    const date=new Date(source.date+"T12:00:00");date.setDate(date.getDate()+week*7);
+    const dateISO=date.getFullYear()+"-"+String(date.getMonth()+1).padStart(2,"0")+"-"+String(date.getDate()).padStart(2,"0");
+    const {id,created_by,updatedAt,...fields}=source;
+    const copy={...fields,date:dateISO,saved:Date.now()};
+    const conflict=findOverlap(copy,-1);
+    if(conflict){skipped++;continue;}
+    shows.push(copy);added++;
+   }
+   if(!added){showWarning("Keine Wiederholung angelegt: Alle vier Folgetermine kollidieren mit bestehenden Blöcken.");return;}
+   write("rr_shows",shows);syncCloudShows(true);clearWarning();render();
+   $("plannerActionStatus").textContent=added+" WOCHEN-TERMINE ANGELEGT"+(skipped?" · "+skipped+" WEGEN ZEITKONFLIKTEN ÜBERSPRUNGEN":"")+" · CLOUD-SYNC GESTARTET";
+  };
   $("removeShow").onclick=()=>{if(confirm("Diesen Programmblock wirklich löschen?")){const item=shows[index];if(item){if(!item.id)item.id=crypto.randomUUID();const ids=JSON.parse(localStorage.getItem("rr_deleted_show_ids")||"[]");ids.push(item.id);localStorage.setItem("rr_deleted_show_ids",JSON.stringify([...new Set(ids)]));}shows.splice(index,1);write("rr_shows",shows);syncCloudShows(true);render();}};
  };
  blocks.querySelectorAll("[data-block]").forEach(b=>{
