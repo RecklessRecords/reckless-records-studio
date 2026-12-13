@@ -2242,7 +2242,8 @@ function rrPlayNext(){
 $("autoDjStart")?.addEventListener("click",()=>{
  rrAutoDjEmergencyOverride=false;rrAutoDjEnabled=true;rrAutoDjManualPause=false;rrAutoDjRetryAt=0;rrAutoDjLastBlockKey="";rrLogBroadcastEvent("AUTO_DJ_STARTED");
  renderAutomationDesk();
- if(!rrActiveAudio||rrActiveAudio.paused||rrActiveAudio.ended){if(rrAutoDjAllowed())rrPlayNext();else rrAutomationStatus("AUTO-DJ AKTIVIERT · Wartet auf einen aktiven Song-Block im Show Planner.");}
+ if(rrAutoDjScheduleGuard){rrAutoDjTick();return;}
+ if(!rrActiveAudio||rrActiveAudio.paused||rrActiveAudio.ended)rrPlayNext();
  else rrAutomationStatus("AUTO-DJ AKTIVIERT · Der laufende Titel spielt zu Ende; danach übernimmt die Rotation.");
 });
 $("autoDjStop")?.addEventListener("click",async()=>{
