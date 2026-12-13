@@ -1,0 +1,22 @@
+name: Cloud playout bootstrap checks
+on:
+  pull_request:
+    paths:
+      - "deploy/cloud-playout/**"
+      - ".github/workflows/cloud-playout-checks.yml"
+  push:
+    branches: [main]
+    paths:
+      - "deploy/cloud-playout/**"
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check worker syntax
+        run: node --check deploy/cloud-playout/worker.mjs
+      - name: Validate compose file
+        run: docker compose -f deploy/cloud-playout/compose.yaml config --quiet
