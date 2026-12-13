@@ -22,7 +22,7 @@ The deployed definitions were read from `pg_proc`/ `pg_get_functiondef` and comp
 | `handle_new_user()` | Auth user insert trigger; creates viewer profile | Trigger only; deny direct client execution |
 | `rls_auto_enable()` | DDL event trigger that enables RLS on public tables | Event trigger only; deny direct client execution |
 
-All seven functions use SECURITY DEFINER. Their definitions use an explicitly set search_path; references to application objects are schema-qualified. The five request-facing functions need authenticated EXECUTE because existing RLS policies call them. Removing authenticated access would break policy evaluation. The trigger functions do not need client EXECUTE grants.
+All seven functions use SECURITY DEFINER. Their definitions use an explicitly set search_path; references to application objects are schema-qualified. The five request-facing functions need authenticated EXECUTE because existing RLS policies call them. Removing authenticated access would break policy evaluation. The trigger functions do not need client EXECUTE grants. A critical schema/function mismatch was also found: the live `profiles_role_check` allows `besucher` but the deployed `handle_new_user()` inserts `viewer`. New-user profile creation can therefore fail. The migration replaces the trigger function with the schema-consistent `besucher` default before tightening its grants.
 
 ## Proposed migration
 
@@ -43,9 +43,9 @@ All seven functions use SECURITY DEFINER. Their definitions use an explicitly se
 ## Safe deployment sequence
 
 1. Take a database backup / confirm PITR availability.
-2. Review the migration in this branch.
-3. Apply only the function-grant migration.
+2. Review the migration in this branch, especially the signup-trigger role correction.
+3. Apply the migration during a controlled window.
 4. Run its verification query and Supabase Security Advisor again.
-5. Test sign-in, profile bootstrap, role-gated navigation, music library read/upload, show editing, content management, and team-mail read receipts with at least one account per role.
+5. Test a new signup/profile bootstrap, sign-in, role-gated navigation, music library read/upload, show editing, content management, and team-mail read receipts with at least one account per role.
 6. Enable leaked-password protection and separately review profile/email and broad read access.
 7. Keep cloud playout and schema expansion in separate migrations with integration tests; do not store laut.fm ingest credentials in the desktop renderer or public tables.
