@@ -179,7 +179,7 @@
       <div class="station-dashboard">
         <div class="panel now-playing"><div class="panel-title">NOW PLAYING</div><div class="record-disc"><div class="record-label">RR</div></div><div class="track-meta"><small>AKTUELLER TITEL</small><h2 id="currentTrack">Lade Track …</h2><p id="currentArtist">RECKLESS RECORDS RADIO</p><span class="live-pill">● LAUT.FM STREAM</span></div>
           <audio id="stationAudio" preload="none" src="https://stream.laut.fm/recklessrecords"></audio>
-          <div class="audio-controls"><button class="play-button" id="streamToggle">▶ STREAM HÖREN</button><span id="audioState">PLAYER BEREIT</span></div>
+          <div class="audio-controls"><button class="play-button" id="streamToggle">▶ STREAM HÖREN</button><div class="station-volume-control"><label for="stationVolume">LAUTSTÄRKE</label><input id="stationVolume" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Lautstärke des laut.fm-Players"><output id="stationVolumeValue" for="stationVolume">80 %</output></div><span id="audioState">PLAYER BEREIT</span></div>
         </div>
         <div class="station-side">
           <div class="metric-grid">
