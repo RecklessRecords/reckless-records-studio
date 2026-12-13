@@ -723,6 +723,22 @@ async function refreshStation(){
  }finally{stationRefreshBusy=false;}
 }
 $("refreshStation")?.addEventListener("click",refreshStation);
+const stationAudio=$("stationAudio");
+const stationVolume=$("stationVolume");
+const stationVolumeValue=$("stationVolumeValue");
+const savedStationVolume=Number(localStorage.getItem("rr_lautfm_player_volume"));
+const initialStationVolume=Number.isFinite(savedStationVolume)&&localStorage.getItem("rr_lautfm_player_volume")!==null?Math.min(1,Math.max(0,savedStationVolume)):0.8;
+if(stationAudio)stationAudio.volume=initialStationVolume;
+if(stationVolume){
+ stationVolume.value=String(initialStationVolume);
+ if(stationVolumeValue)stationVolumeValue.value=Math.round(initialStationVolume*100)+" %";
+ stationVolume.addEventListener("input",()=>{
+  const volume=Math.min(1,Math.max(0,Number(stationVolume.value)));
+  if(stationAudio)stationAudio.volume=volume;
+  if(stationVolumeValue)stationVolumeValue.value=Math.round(volume*100)+" %";
+  localStorage.setItem("rr_lautfm_player_volume",String(volume));
+ });
+}
 $("streamToggle")?.addEventListener("click",async()=>{
  const audio=$("stationAudio"),btn=$("streamToggle");
  if(audio.paused){try{await audio.play();btn.textContent="Ⅱ STREAM PAUSIEREN";$("audioState").textContent="STREAM WIRD ABGESPIELT";}catch(e){$("audioState").textContent="STREAM KONNTE NICHT GESTARTET WERDEN";}}
