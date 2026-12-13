@@ -7,7 +7,9 @@
     "build": "vite build",
     "start": "npm run build && electron .",
     "dist": "npm run build && electron-builder --win nsis --publish never",
-    "release:win": "npm run build && electron-builder --win nsis --publish always"
+    "release:win": "npm run build && electron-builder --win nsis --publish always",
+    "check": "node scripts/check-syntax.cjs",
+    "test": "node --test"
   },
   "devDependencies": {
     "electron": "^34.0.0",
