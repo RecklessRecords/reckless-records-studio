@@ -34,13 +34,22 @@
     const splash = document.getElementById("splash");
     if (splash) splash.classList.add("splash-hidden");
     const box = document.getElementById("startupError");
-    if (box) { box.hidden = false; box.textContent = "APP-FEHLER: " + (event.message || "Unbekannter JavaScript-Fehler") + " · Bitte App neu starten oder Fehlerprotokoll prüfen."; }
+    if (box) {
+      const location = event.filename ? " (" + event.filename.split("/").pop() + ":" + (event.lineno || 0) + ":" + (event.colno || 0) + ")" : "";
+      box.hidden = false;
+      box.textContent = "APP-FEHLER: " + (event.message || "Unbekannter JavaScript-Fehler") + location + " · Bitte App neu starten oder Fehlerprotokoll prüfen.";
+    }
   });
   window.addEventListener("unhandledrejection", event => {
     const splash = document.getElementById("splash");
     if (splash) splash.classList.add("splash-hidden");
     const box = document.getElementById("startupError");
-    if (box) { box.hidden = false; box.textContent = "STARTFEHLER: " + (event.reason?.message || String(event.reason || "Unbekannter Fehler")); }
+    if (box) {
+      const reason = event.reason;
+      const stack = String(reason?.stack || "").split("\n").slice(1, 3).join(" | ");
+      box.hidden = false;
+      box.textContent = "STARTFEHLER: " + (reason?.message || String(reason || "Unbekannter Fehler")) + (stack ? " · " + stack : "");
+    }
   });
 </script>
 <div class="topline"></div>
@@ -348,7 +357,9 @@
       <div class="studio-grid"><div class="panel live-clock-panel"><div class="panel-title">MASTER CLOCK</div><div id="studioClock" class="studio-clock">--:--:--</div><div id="studioDate" class="statusline">LOCAL STATION TIME</div><div class="two"><label>COUNTDOWN (MIN.)<input type="number" id="clockMinutes" min="1" max="240" value="5"></label><label>COUNTDOWN STATUS<div id="clockCountdown" class="detail-value">Nicht gestartet</div></label></div><div class="row"><button class="glowbtn" id="clockStart">COUNTDOWN START</button><button class="ghost" id="clockStop">STOP</button></div></div>
       <div class="panel"><div class="panel-title">SHOW NOTES / CUE POINTS</div><form id="cueForm"><label>NOTIZ ODER CUE<input id="cueText" required placeholder="z. B. Intro nach 00:32, Gast begrüßen"></label><div class="two"><label>ZEITMARKE<input id="cueTime" placeholder="00:32"></label><label>KATEGORIE<select id="cueType"><option>Moderation</option><option>Cue</option><option>Interview</option><option>Technik</option></select></label></div><button class="mini">NOTIZ SPEICHERN</button></form><div id="cueList" class="itemlist"></div></div></div>
       <div class="panel"><div class="panel-title">JINGLE HOTKEYS / PRIVATE AUDIO</div><p class="muted tiny">Lege lokale Audiodateien auf Tasten 1–9. Dateien werden nicht veröffentlicht.</p><form id="hotkeyForm"><div class="two"><label>HOTKEY<select id="hotkeyKey"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option></select></label><label>JINGLE-DATEI<input type="file" id="hotkeyFile" accept="audio/*" required></label></div><label>BEZEICHNUNG<input id="hotkeyLabel" placeholder="Station ID / Sweeper"></label><button class="mini">HOTKEY ZUWEISEN</button></form><div id="hotkeyList" class="itemlist"></div></div>
-      <div class="panel"><div class="panel-title">SENDPROTOKOLL <span id="broadcastLogCount" class="muted tiny">0 EREIGNISSE</span></div><p class="muted tiny">Lokales Betriebsprotokoll der Studio-Wiedergabe. Die letzten 2.000 Ereignisse bleiben auf diesem PC gespeichert.</p><div class="row"><button class="mini" id="broadcastLogExport" type="button">CSV EXPORTIEREN</button><button class="ghost" id="broadcastLogClear" type="button">PROTOKOLL LÖSCHEN</button></div><div id="broadcastLogList" class="itemlist"></div></div>\n    </section>\n    <section class="page" id="automation">
+      <div class="panel"><div class="panel-title">SENDPROTOKOLL <span id="broadcastLogCount" class="muted tiny">0 EREIGNISSE</span></div><p class="muted tiny">Lokales Betriebsprotokoll der Studio-Wiedergabe. Die letzten 2.000 Ereignisse bleiben auf diesem PC gespeichert.</p><div class="row"><button class="mini" id="broadcastLogExport" type="button">CSV EXPORTIEREN</button><button class="ghost" id="broadcastLogClear" type="button">PROTOKOLL LÖSCHEN</button></div><div id="broadcastLogList" class="itemlist"></div></div>
+    </section>
+    <section class="page" id="automation">
       <div class="eyebrow">BROADCAST OPERATIONS / LOCAL PLAYOUT AUTOMATION</div>
       <h1>AUTO-DJ <span>AUTOMATION</span></h1>
       <p class="sub">Steuere die lokale Musikrotation, die Warteschlange und die Verbindung zum Show Planner. Das ist die interne Studio-Wiedergabe – kein direkter Live-Encoder zu laut.fm.</p>
