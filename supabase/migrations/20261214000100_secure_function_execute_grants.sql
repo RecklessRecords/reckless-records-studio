@@ -1,7 +1,30 @@
+-- Align the deployed auth-user trigger with profiles_role_check.
+-- The live CHECK constraint allows 'besucher' but not 'viewer'. The current
+-- trigger used 'viewer', which would reject new profile inserts.
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  insert into public.profiles (id, email, display_name, role)
+  values (
+    new.id,
+    new.email,
+    coalesce(
+      new.raw_user_meta_data ->> 'full_name',
+      new.raw_user_meta_data ->> 'name',
+      split_part(new.email, '@', 1)
+    ),
+    'besucher'
+  )
+  on conflict (id) do update set email = excluded.email;
+  return new;
+end;
+$function$;
+
 -- Tighten EXECUTE privileges on SECURITY DEFINER functions.
--- Apply only after reviewing the deployed definitions documented in
--- docs/SUPABASE-SECURITY-AUDIT-DE.md.
---
 -- RLS policies still need the role helpers for signed-in requests, so those
 -- functions remain executable by authenticated/service_role, never anon/PUBLIC.
 -- Trigger/event-trigger functions are invoked by PostgreSQL, not through PostgREST.
