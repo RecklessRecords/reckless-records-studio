@@ -520,6 +520,21 @@
   </main>
 </div>
 
+
+<dialog id="studioInputDialog" class="studio-input-dialog" aria-labelledby="studioInputTitle">
+  <form id="studioInputForm" method="dialog" class="studio-input-dialog-card">
+    <div class="eyebrow">RECKLESS RECORDS STUDIO / EINGABE</div>
+    <h2 id="studioInputTitle">Eingabe</h2>
+    <p id="studioInputMessage"></p>
+    <input id="studioInputText" type="text" autocomplete="off" maxlength="100" placeholder="Name eingeben">
+    <select id="studioInputSelect" hidden></select>
+    <div class="row studio-input-dialog-actions">
+      <button type="button" class="mini" id="studioInputCancel">ABBRECHEN</button>
+      <button type="submit" class="glowbtn" id="studioInputSubmit">BESTÄTIGEN</button>
+    </div>
+  </form>
+</dialog>
+
 <div id="idlePrompt" class="idle-prompt" hidden role="dialog" aria-modal="true" aria-labelledby="idlePromptTitle">
   <div class="idle-prompt-card">
     <div class="eyebrow">SESSION SECURITY / INACTIVITY</div>
