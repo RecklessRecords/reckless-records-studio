@@ -48,6 +48,28 @@ grant execute on function public.mark_team_message_read(uuid) to authenticated, 
 revoke all on function public.handle_new_user() from public, anon, authenticated;
 revoke all on function public.rls_auto_enable() from public, anon, authenticated;
 
+-- Align private finance RLS with the role values allowed by profiles_role_check.
+-- The deployed UI grants finance access to management/admin, but the live
+-- policies checked for owner/admin; 'owner' is not an allowed profile role.
+drop policy if exists "finance owner admin delete" on public.finance_entries;
+drop policy if exists "finance owner admin insert" on public.finance_entries;
+drop policy if exists "finance owner admin read" on public.finance_entries;
+drop policy if exists "finance owner admin update" on public.finance_entries;
+
+create policy "finance management admin read" on public.finance_entries
+  for select to authenticated
+  using (public.current_user_role() in ('management','admin'));
+create policy "finance management admin insert" on public.finance_entries
+  for insert to authenticated
+  with check (public.current_user_role() in ('management','admin'));
+create policy "finance management admin update" on public.finance_entries
+  for update to authenticated
+  using (public.current_user_role() in ('management','admin'))
+  with check (public.current_user_role() in ('management','admin'));
+create policy "finance management admin delete" on public.finance_entries
+  for delete to authenticated
+  using (public.current_user_role() in ('management','admin'));
+
 commit;
 
 -- Post-deployment verification (expected: anon=false for all seven; the four
