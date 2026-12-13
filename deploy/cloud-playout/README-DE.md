@@ -22,6 +22,7 @@ Port 8787 ist ausschließlich an Loopback gebunden. Für externen Zugriff späte
 - automatischer Neustart und Docker-Healthcheck
 - Konfigurationsprüfung ohne Ausgabe von Secrets
 - Heartbeat-Registrierung in `playout_nodes`
+- vorbereitete atomare Queue-Lifecycle-RPCs (`claim_next_playout_item`, `start_playout_item`, `finish_playout_item`) in Migration `20261214000300`; service_role-only und mit `FOR UPDATE SKIP LOCKED`
 - Health-Endpunkte `/healthz` und `/readyz`
 
 ## Noch zwingend vor Live-Betrieb
