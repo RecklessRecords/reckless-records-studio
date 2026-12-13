@@ -1927,6 +1927,11 @@ async function rrPrepareNextDeck(autoMode=false){
    if(pick)choice={...pick,source:"rotation"};
   }
   if(!choice){
+   if(!autoMode){
+    rrUpdateNextTrackDisplay("Warteschlange ist leer");
+    $("dualDeckStatus").textContent="QUEUE LEER · AUTO-DJ STARTEN FÜR AUTOMATISCHE ROTATION";
+    return;
+   }
    rrUpdateNextTrackDisplay(rrTracks.length?"Keine freigegebene Rotation":"Keine Tracks in der Musikbibliothek");
    $("dualDeckStatus").textContent=rrTracks.length?"AUTO-DJ · KEIN TRACK MIT FREIGEGEBENER ROTATION":"AUTO-DJ · MUSIKBIBLIOTHEK LEER";
    rrAutoDjRetryAt=Date.now()+5000;return;
