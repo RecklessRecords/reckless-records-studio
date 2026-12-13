@@ -1,5 +1,12 @@
 # Reckless Records Studio – Erweiterte Cloud- und Audiofunktionen
 
+## Workspace-Layout · Version 0.0.1555
+
+- Website/Admin-Übersicht und Reckless Mail nutzen ebenfalls die volle verfügbare Seitenbreite.
+- Show Planner, laut.fm-Control, Admin, Jingle Maker, Newsroom, Promo und Production Desk verwenden flüssig skalierende Arbeits-Spalten.
+- Sehr breite Desktop-Bildschirme erhalten größere, aber begrenzte Arbeitsflächen und Karten; auf kleineren Fenstern wechseln die Ansichten weiterhin kontrolliert in ein- oder zweispaltige Layouts.
+- Keine Datenbank- oder SQL-Änderung.
+
 ## Desktop-Layout · Version 0.0.1554
 
 - Das Studio-Hauptfenster startet beim Öffnen maximiert.
