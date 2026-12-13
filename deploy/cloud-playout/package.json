@@ -1,0 +1,11 @@
+{
+  "name": "reckless-cloud-playout-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Reckless Records Studio cloud node preflight and heartbeat agent",
+  "scripts": {
+    "start": "node worker.mjs",
+    "check": "node --check worker.mjs"
+  }
+}
