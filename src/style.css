@@ -801,3 +801,15 @@ main{
 .broadcast-layout.week-mode .block-details{display:none}
 .timeline-panel.week-mode .planner-day-only{display:none!important}
 @media(max-width:850px){.planner-week-grid{grid-template-columns:repeat(7,minmax(132px,1fr))}.planner-week-day{min-height:240px}}
+
+/* Native Studio input dialog — replaces unsupported window.prompt() in Electron */
+.studio-input-dialog{width:min(440px,calc(100vw - 32px));max-width:440px;padding:0;border:1px solid #89502e;border-radius:12px;background:linear-gradient(145deg,#191316,#0b0b0e);color:var(--text);box-shadow:0 24px 80px #000b,0 0 35px #ff672b24}
+.studio-input-dialog::backdrop{background:#050407c9;backdrop-filter:blur(5px)}
+.studio-input-dialog-card{padding:24px;display:grid;gap:12px}
+.studio-input-dialog-card h2{margin:0;color:#ff9145;font:800 24px 'Barlow Condensed';letter-spacing:1px}
+.studio-input-dialog-card p{margin:0;color:#b9aaa2;font-size:12px;line-height:1.55}
+.studio-input-dialog-card input,.studio-input-dialog-card select{width:100%;margin:2px 0 8px;padding:12px;border:1px solid #70452f;border-radius:6px;background:#0d0c0f;color:#f4ece7;font:12px Inter,Arial,sans-serif}
+.studio-input-dialog-card input:focus,.studio-input-dialog-card select:focus{outline:2px solid #ff873655;border-color:#ff8736}
+.studio-input-dialog-card [hidden]{display:none!important}
+.studio-input-dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:3px}
+.studio-input-dialog-actions button{min-width:118px}
