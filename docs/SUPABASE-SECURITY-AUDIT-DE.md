@@ -37,8 +37,9 @@ All seven functions use SECURITY DEFINER. Their definitions use an explicitly se
 3. **Broad read policies:** `articles`, `media_assets`, `production_tasks`, `promotions`, `shows`, and `studio_settings` include authenticated-wide read policies. Validate each table's data classification and whether drafts/internal settings should be visible to every signed-in role.
 4. **Overlapping SELECT policies:** several tables have both broad read and management policies. PostgreSQL combines permissive policies with OR, so the management policy does not narrow the broad read policy.
 5. **Performance:** Advisor reported 13 unindexed foreign keys and several RLS init-plan warnings. Add indexes only after checking existing indexes and representative query plans.
-6. **Storage:** both buckets are private. The observed object policies restrict reads to staff; uploads for `rr-audio` require a user-id first folder. Confirm the client upload path follows this layout.
-7. **Migration history:** Supabase reported no migration records. Adopt a tracked migration workflow before adding cloud playout, queue, scheduling, or audio metadata tables.
+6. **Finance role mismatch:** the deployed app allows `management/admin` to open Finance, but the live finance RLS policies check `owner/admin`; the allowed profile-role CHECK constraint does not include `owner`. The app's finance form also checked `owner/admin`, blocking the valid `management` role from creating or editing entries. The migration replaces those four finance policies with `management/admin`, and the app-side form guard is aligned.
+7. **Storage:** both buckets are private. The observed object policies restrict reads to staff; uploads for `rr-audio` require a user-id first folder. Confirm the client upload path follows this layout.
+8. **Migration history:** Supabase reported no migration records. Adopt a tracked migration workflow before adding cloud playout, queue, scheduling, or audio metadata tables.
 
 ## Safe deployment sequence
 
@@ -46,6 +47,6 @@ All seven functions use SECURITY DEFINER. Their definitions use an explicitly se
 2. Review the migration in this branch, especially the signup-trigger role correction.
 3. Apply the migration during a controlled window.
 4. Run its verification query and Supabase Security Advisor again.
-5. Test a new signup/profile bootstrap, sign-in, role-gated navigation, music library read/upload, show editing, content management, and team-mail read receipts with at least one account per role.
+5. Test a new signup/profile bootstrap, sign-in, role-gated navigation, music library read/upload, show editing, content management, finance read/create/update/delete as management and admin, and team-mail read receipts with at least one account per role.
 6. Enable leaked-password protection and separately review profile/email and broad read access.
 7. Keep cloud playout and schema expansion in separate migrations with integration tests; do not store laut.fm ingest credentials in the desktop renderer or public tables.
